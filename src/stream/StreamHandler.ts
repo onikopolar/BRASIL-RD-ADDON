@@ -10,6 +10,7 @@ import { StreamFormatter } from '../stream/streamFormatter.js';
 import { StaticResponseService, StaticResponse } from './StaticResponseService.js';
 import { StreamStatusException } from './StreamStatusException.js';
 import { INDICADORES_INTERNACIONAL_TORRENTS } from '../titulos/TechnicalWords.js';
+import { verificarQualidade } from '../lib/filtroQualidadeStream.js';
 
 const LEGENDADO_REGEX = new RegExp(
   '\\b(' + INDICADORES_INTERNACIONAL_TORRENTS
@@ -292,12 +293,21 @@ export class StreamHandler {
     const startTime = Date.now();
     try {
       const imdbId = this.extractImdbIdFromRequest(request);
-      if (!imdbId) return { success: false, streams: [], source: 'database', processingTime: Date.now() - startTime };
+      if (!imdbId) return {
+        success: false,
+        streams: [],
+        source: 'database',
+        processingTime: Date.now() - startTime
+      };
 
       const where: any = {
         [Op.or]: [
           { imdbId },
-          { imdbIds: { [Op.contains]: imdbId } },
+          {
+            imdbIds: {
+              [Op.contains]: imdbId
+            }
+          },
         ],
       };
 
@@ -333,6 +343,21 @@ export class StreamHandler {
           ];
         }
       }
+
+
+      // Aqui funciona a lógica irada de filtro de qualidade, ou melhor, onde acontece a decisão.
+      const filtrarQualidades = request.config?.quality
+
+      //Se os um dos dois for valor, ele roda o código. No caso é para previnir undefined.
+      if (filtrarQualidades && filtrarQualidades.every(function (item) {
+        const resultadoItem = verificarQualidade(item)
+
+        return resultadoItem
+      })) {
+        where.qualidade = [...filtrarQualidades, 'HD']
+
+      }
+
 
       const torrents = await Torrent.findAll({
         where,

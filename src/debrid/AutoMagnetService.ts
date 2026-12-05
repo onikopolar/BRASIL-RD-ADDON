@@ -389,16 +389,23 @@ export class AutoMagnetService {
 
       const language = this.detectLanguage(effectiveTitle);
 
-      const allQualities = qualityDetector.extractAllQualities(effectiveTitle);
-      const finalQuality = allQualities.length > 0
-        ? allQualities[0]
-        : (quality || qualityDetector.extractQualityFromFilename(effectiveTitle));
+      // Aqui, antes de salvar, ele pega a qualidade real vinda do titulo torrent nos sites e salva no banco.
+      const qualidadesTotais = qualityDetector.extractAllQualities(torrentTitle)
+
+      let qualidadeFinal: string
+
+      if (qualidadesTotais[0] !== 'HD') {
+        qualidadeFinal = qualidadesTotais[0]
+      } else {
+        qualidadeFinal =  'HD'
+      };
+
 
       const magnetData: MagnetData = {
         imdbId,
         title: effectiveTitle,
         magnet: magnetLink,
-        quality: finalQuality,
+        quality: qualidadeFinal,
         seeds,
         size,
         category,

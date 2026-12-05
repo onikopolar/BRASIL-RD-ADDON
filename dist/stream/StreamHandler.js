@@ -12,6 +12,7 @@ const streamFormatter_js_1 = require("../stream/streamFormatter.js");
 const StaticResponseService_js_1 = require("./StaticResponseService.js");
 const StreamStatusException_js_1 = require("./StreamStatusException.js");
 const TechnicalWords_js_1 = require("../titulos/TechnicalWords.js");
+const filtroQualidadeStream_js_1 = require("../lib/filtroQualidadeStream.js");
 const LEGENDADO_REGEX = new RegExp('\\b(' + TechnicalWords_js_1.INDICADORES_INTERNACIONAL_TORRENTS
     .filter(w => /^leg/i.test(w))
     .join('|') + ')\\b', 'i');
@@ -228,11 +229,20 @@ class StreamHandler {
         try {
             const imdbId = this.extractImdbIdFromRequest(request);
             if (!imdbId)
-                return { success: false, streams: [], source: 'database', processingTime: Date.now() - startTime };
+                return {
+                    success: false,
+                    streams: [],
+                    source: 'database',
+                    processingTime: Date.now() - startTime
+                };
             const where = {
                 [sequelize_1.Op.or]: [
                     { imdbId },
-                    { imdbIds: { [sequelize_1.Op.contains]: imdbId } },
+                    {
+                        imdbIds: {
+                            [sequelize_1.Op.contains]: imdbId
+                        }
+                    },
                 ],
             };
             if (request.type === 'series') {
@@ -264,6 +274,13 @@ class StreamHandler {
                         },
                     ];
                 }
+            }
+            const filtrarQualidades = request.config?.quality;
+            if (filtrarQualidades && filtrarQualidades.every(function (item) {
+                const resultadoItem = (0, filtroQualidadeStream_js_1.verificarQualidade)(item);
+                return resultadoItem;
+            })) {
+                where.qualidade = [...filtrarQualidades, 'HD'];
             }
             const torrents = await models_js_1.Torrent.findAll({
                 where,

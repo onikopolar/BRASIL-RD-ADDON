@@ -28,7 +28,7 @@ export interface StreamRequest {
   apiKey?: string;
   authSource?: string;
   config?: {
-    quality?: string;
+    quality?: string[];
     language?: string;
     streamType?: string;
     maxResults?: string;

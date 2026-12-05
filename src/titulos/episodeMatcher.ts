@@ -6,11 +6,18 @@ export interface EpisodeInfo {
   rawMatch: string;
 }
 
+// Função usada para ordenar números do menor para o maior
+function compararNumeros(a: number, b: number): number {
+  return a - b;
+}
+
 export class EpisodeMatcher {
   private static instance: EpisodeMatcher;
 
   public static getInstance(): EpisodeMatcher {
-    if (!EpisodeMatcher.instance) EpisodeMatcher.instance = new EpisodeMatcher();
+    if (!EpisodeMatcher.instance) {
+      EpisodeMatcher.instance = new EpisodeMatcher();
+    }
     return EpisodeMatcher.instance;
   }
 
@@ -23,7 +30,9 @@ export class EpisodeMatcher {
     temporadaAlvo: number,
     episodioAlvo: number
   ): boolean {
-    if (!this.ehArquivoDeVideo(caminhoCompleto)) return false;
+    if (!this.ehArquivoDeVideo(caminhoCompleto)) {
+      return false;
+    }
 
     // Extrai só o nome do arquivo — senão o primeiro SxxExx vem da pasta (pack S01E01-02-03)
     const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
@@ -43,23 +52,45 @@ export class EpisodeMatcher {
     episodeTitles?: Array<{ episodeNumber: number; namePt?: string; nameEn?: string }> | null,
     seasonEpisodeCounts?: Record<number, number> | null
   ): boolean {
-    if (!this.ehArquivoDeVideo(caminhoCompleto)) return false;
+    if (!this.ehArquivoDeVideo(caminhoCompleto)) {
+      return false;
+    }
 
     // Tentativa 1: match por nome de episódio (quando temos os nomes PT/EN do TMDB).
     if (episodeTitles && episodeTitles.length > 0) {
-      const epData = episodeTitles.find(ep => ep.episodeNumber === episodioAlvo);
+
+      // Procura o episódio alvo na lista de títulos
+      let epData: { episodeNumber: number; namePt?: string; nameEn?: string } | undefined = undefined;
+      for (let i = 0; i < episodeTitles.length; i++) {
+        if (episodeTitles[i].episodeNumber === episodioAlvo) {
+          epData = episodeTitles[i];
+          break;
+        }
+      }
+
       if (epData) {
         const nomeArquivo = normalizarTexto(
           this.extrairNomeArquivo(caminhoCompleto)
             .toLowerCase()
             .replace(/\.[^.]+$/, '')
         );
-        const nomesNormalizados = [epData.namePt, epData.nameEn]
-          .filter((n): n is string => !!n)
-          .map(n => normalizarTexto(n));
 
-        if (nomesNormalizados.some(nome => nomeArquivo.includes(nome) || nome.includes(nomeArquivo))) {
-          return true;
+        // Junta os nomes PT e EN (ignorando os que não existem) já normalizados
+        const candidatos = [epData.namePt, epData.nameEn];
+        const nomesNormalizados: string[] = [];
+        for (let i = 0; i < candidatos.length; i++) {
+          const candidato = candidatos[i];
+          if (candidato) {
+            nomesNormalizados.push(normalizarTexto(candidato));
+          }
+        }
+
+        // Verifica se o nome do arquivo bate com algum dos nomes
+        for (let i = 0; i < nomesNormalizados.length; i++) {
+          const nome = nomesNormalizados[i];
+          if (nomeArquivo.includes(nome) || nome.includes(nomeArquivo)) {
+            return true;
+          }
         }
       }
     }
@@ -90,19 +121,28 @@ export class EpisodeMatcher {
   ): boolean {
     const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
     const range = extrairRangeEpisodios(nomeArquivo);
-    if (!range) return false;
+    if (!range) {
+      return false;
+    }
 
     // Só vale quando o arquivo NÃO declara season — sinal claro de numeração corrida.
     // Se tivesse "S07E06" no nome, o match normal já teria resolvido.
-    if (range.seasonStart !== 0) return false;
+    if (range.seasonStart !== 0) {
+      return false;
+    }
 
     // Precisa saber a contagem da temporada alvo.
-    if (!seasonEpisodeCounts[temporadaAlvo]) return false;
+    if (!seasonEpisodeCounts[temporadaAlvo]) {
+      return false;
+    }
 
     // Soma os episódios de todas as seasons ANTERIORES à alvo (ignora S00/specials).
     let offset = 0;
-    for (const s of Object.keys(seasonEpisodeCounts).map(Number).sort((a, b) => a - b)) {
-      if (s <= 0 || s >= temporadaAlvo) continue;
+    const temporadas = Object.keys(seasonEpisodeCounts).map(Number).sort(compararNumeros);
+    for (const s of temporadas) {
+      if (s <= 0 || s >= temporadaAlvo) {
+        continue;
+      }
       offset += seasonEpisodeCounts[s];
     }
 
@@ -117,7 +157,6 @@ export class EpisodeMatcher {
     }
 
     return bate;
-    
   }
 
   extractEpisodeInfo(filename: string): EpisodeInfo {
@@ -131,23 +170,39 @@ export class EpisodeMatcher {
       };
     }
 
+    // Se não achou SxxExx, usa o primeiro número que aparecer no nome
     const fallbackMatch = filename.match(/\d+/);
-    const fallbackNumber = fallbackMatch ? parseInt(fallbackMatch[0]) : 0;
+
+    let fallbackNumber = 0;
+    if (fallbackMatch) {
+      fallbackNumber = parseInt(fallbackMatch[0]);
+    }
+
+    let fallbackRawMatch = 'unknown';
+    if (fallbackMatch) {
+      fallbackRawMatch = fallbackMatch[0];
+    }
+
     return {
       season: 1,
       episode: fallbackNumber,
-      rawMatch: fallbackMatch ? fallbackMatch[0] : 'unknown',
+      rawMatch: fallbackRawMatch,
     };
   }
 
   extractSeasonFromTitle(title: string): number | null {
     const range = extrairRangeEpisodios(title);
-    return range && range.seasonStart > 0 ? range.seasonStart : null;
+    if (range && range.seasonStart > 0) {
+      return range.seasonStart;
+    }
+    return null;
   }
 
   temIndicadorTemporada(titulo: string): boolean {
     const range = extrairRangeEpisodios(titulo);
-    if (range && range.seasonStart > 0) return true;
+    if (range && range.seasonStart > 0) {
+      return true;
+    }
 
     const lower = normalizarTexto(titulo);
     return /temporada|season|\btemp\b|\btodas as temporadas\b/i.test(lower);
@@ -155,7 +210,9 @@ export class EpisodeMatcher {
 
   temIndicadorEpisodio(titulo: string): boolean {
     const range = extrairRangeEpisodios(titulo);
-    if (range && range.episodeStart > 0) return true;
+    if (range && range.episodeStart > 0) {
+      return true;
+    }
 
     const lower = normalizarTexto(titulo);
     return /epis[oó]dio|\be\d{1,3}\b|episode/i.test(lower);
@@ -208,16 +265,25 @@ export class EpisodeMatcher {
   private ehArquivoDeVideo(caminho: string): boolean {
     const lower = caminho.toLowerCase();
     for (const ext of this.extensoesVideo) {
-      if (lower.endsWith(ext)) return true;
+      if (lower.endsWith(ext)) {
+        return true;
+      }
     }
     return false;
   }
 
   private extrairNomeArquivo(path: string): string {
-    return path.includes('/')
-      ? path.split('/').pop() || path
-      : path.includes('\\')
-        ? path.split('\\').pop() || path
-        : path;
+    // Caminho com "/" (Linux/Mac)
+    if (path.includes('/')) {
+      return path.split('/').pop() || path;
+    }
+
+    // Caminho com "\" (Windows)
+    if (path.includes('\\')) {
+      return path.split('\\').pop() || path;
+    }
+
+    // Já é só o nome do arquivo
+    return path;
   }
 }

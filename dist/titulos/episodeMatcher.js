@@ -2,6 +2,9 @@
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.EpisodeMatcher = void 0;
 const TechnicalWords_js_1 = require("./TechnicalWords.js");
+function compararNumeros(a, b) {
+    return a - b;
+}
 class EpisodeMatcher {
     constructor() {
         this.extensoesVideo = new Set([
@@ -9,13 +12,15 @@ class EpisodeMatcher {
         ]);
     }
     static getInstance() {
-        if (!EpisodeMatcher.instance)
+        if (!EpisodeMatcher.instance) {
             EpisodeMatcher.instance = new EpisodeMatcher();
+        }
         return EpisodeMatcher.instance;
     }
     arquivoPertenceAoEpisodio(caminhoCompleto, temporadaAlvo, episodioAlvo) {
-        if (!this.ehArquivoDeVideo(caminhoCompleto))
+        if (!this.ehArquivoDeVideo(caminhoCompleto)) {
             return false;
+        }
         const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
         const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(nomeArquivo);
         return (range !== null &&
@@ -24,19 +29,34 @@ class EpisodeMatcher {
             range.episodeEnd === episodioAlvo);
     }
     arquivoPertenceAoEpisodioComTitulos(caminhoCompleto, temporadaAlvo, episodioAlvo, episodeTitles, seasonEpisodeCounts) {
-        if (!this.ehArquivoDeVideo(caminhoCompleto))
+        if (!this.ehArquivoDeVideo(caminhoCompleto)) {
             return false;
+        }
         if (episodeTitles && episodeTitles.length > 0) {
-            const epData = episodeTitles.find(ep => ep.episodeNumber === episodioAlvo);
+            let epData = undefined;
+            for (let i = 0; i < episodeTitles.length; i++) {
+                if (episodeTitles[i].episodeNumber === episodioAlvo) {
+                    epData = episodeTitles[i];
+                    break;
+                }
+            }
             if (epData) {
                 const nomeArquivo = (0, TechnicalWords_js_1.normalizarTexto)(this.extrairNomeArquivo(caminhoCompleto)
                     .toLowerCase()
                     .replace(/\.[^.]+$/, ''));
-                const nomesNormalizados = [epData.namePt, epData.nameEn]
-                    .filter((n) => !!n)
-                    .map(n => (0, TechnicalWords_js_1.normalizarTexto)(n));
-                if (nomesNormalizados.some(nome => nomeArquivo.includes(nome) || nome.includes(nomeArquivo))) {
-                    return true;
+                const candidatos = [epData.namePt, epData.nameEn];
+                const nomesNormalizados = [];
+                for (let i = 0; i < candidatos.length; i++) {
+                    const candidato = candidatos[i];
+                    if (candidato) {
+                        nomesNormalizados.push((0, TechnicalWords_js_1.normalizarTexto)(candidato));
+                    }
+                }
+                for (let i = 0; i < nomesNormalizados.length; i++) {
+                    const nome = nomesNormalizados[i];
+                    if (nomeArquivo.includes(nome) || nome.includes(nomeArquivo)) {
+                        return true;
+                    }
                 }
             }
         }
@@ -53,16 +73,21 @@ class EpisodeMatcher {
     arquivoPertenceAoEpisodioAbsoluto(caminhoCompleto, temporadaAlvo, episodioAlvo, seasonEpisodeCounts) {
         const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
         const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(nomeArquivo);
-        if (!range)
+        if (!range) {
             return false;
-        if (range.seasonStart !== 0)
+        }
+        if (range.seasonStart !== 0) {
             return false;
-        if (!seasonEpisodeCounts[temporadaAlvo])
+        }
+        if (!seasonEpisodeCounts[temporadaAlvo]) {
             return false;
+        }
         let offset = 0;
-        for (const s of Object.keys(seasonEpisodeCounts).map(Number).sort((a, b) => a - b)) {
-            if (s <= 0 || s >= temporadaAlvo)
+        const temporadas = Object.keys(seasonEpisodeCounts).map(Number).sort(compararNumeros);
+        for (const s of temporadas) {
+            if (s <= 0 || s >= temporadaAlvo) {
                 continue;
+            }
             offset += seasonEpisodeCounts[s];
         }
         const absoluto = offset + episodioAlvo;
@@ -83,28 +108,40 @@ class EpisodeMatcher {
             };
         }
         const fallbackMatch = filename.match(/\d+/);
-        const fallbackNumber = fallbackMatch ? parseInt(fallbackMatch[0]) : 0;
+        let fallbackNumber = 0;
+        if (fallbackMatch) {
+            fallbackNumber = parseInt(fallbackMatch[0]);
+        }
+        let fallbackRawMatch = 'unknown';
+        if (fallbackMatch) {
+            fallbackRawMatch = fallbackMatch[0];
+        }
         return {
             season: 1,
             episode: fallbackNumber,
-            rawMatch: fallbackMatch ? fallbackMatch[0] : 'unknown',
+            rawMatch: fallbackRawMatch,
         };
     }
     extractSeasonFromTitle(title) {
         const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(title);
-        return range && range.seasonStart > 0 ? range.seasonStart : null;
+        if (range && range.seasonStart > 0) {
+            return range.seasonStart;
+        }
+        return null;
     }
     temIndicadorTemporada(titulo) {
         const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(titulo);
-        if (range && range.seasonStart > 0)
+        if (range && range.seasonStart > 0) {
             return true;
+        }
         const lower = (0, TechnicalWords_js_1.normalizarTexto)(titulo);
         return /temporada|season|\btemp\b|\btodas as temporadas\b/i.test(lower);
     }
     temIndicadorEpisodio(titulo) {
         const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(titulo);
-        if (range && range.episodeStart > 0)
+        if (range && range.episodeStart > 0) {
             return true;
+        }
         const lower = (0, TechnicalWords_js_1.normalizarTexto)(titulo);
         return /epis[oó]dio|\be\d{1,3}\b|episode/i.test(lower);
     }
@@ -143,17 +180,20 @@ class EpisodeMatcher {
     ehArquivoDeVideo(caminho) {
         const lower = caminho.toLowerCase();
         for (const ext of this.extensoesVideo) {
-            if (lower.endsWith(ext))
+            if (lower.endsWith(ext)) {
                 return true;
+            }
         }
         return false;
     }
     extrairNomeArquivo(path) {
-        return path.includes('/')
-            ? path.split('/').pop() || path
-            : path.includes('\\')
-                ? path.split('\\').pop() || path
-                : path;
+        if (path.includes('/')) {
+            return path.split('/').pop() || path;
+        }
+        if (path.includes('\\')) {
+            return path.split('\\').pop() || path;
+        }
+        return path;
     }
 }
 exports.EpisodeMatcher = EpisodeMatcher;

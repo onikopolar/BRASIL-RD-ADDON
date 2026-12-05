@@ -38,25 +38,33 @@ app.use((0, ultraDebug_js_1.ultraDebugMiddleware)());
 app.use((0, clientInfo_js_1.clientInfoMiddleware)());
 app.use(MetricsService_js_1.metricsService.httpMetricsMiddleware());
 app.use((0, rateLimit_js_1.createRateLimiter)());
-app.use((req, res, next) => {
+function interceptorTorrentio(req, res, next) {
     if (req.path.includes('/realdebrid=')) {
         req._torrentioHandled = true;
     }
     next();
-});
+}
+app.use(interceptorTorrentio);
 app.get('/metrics', MetricsService_js_1.metricsService.metricsRoute());
 const videosPath = path_1.default.join(__dirname, 'videos');
 app.use('/videos', express_1.default.static(videosPath));
 app.use('/static/videos', express_1.default.static(videosPath));
 async function initializeDatabase() {
     try {
-        const syncOptions = process.env.NODE_ENV === 'development' ? { alter: true } : {};
+        let syncOptions = {};
+        if (process.env.NODE_ENV === 'development') {
+            syncOptions = { alter: true };
+        }
         await models_js_1.sequelize.sync(syncOptions);
         await models_js_1.sequelize.authenticate();
     }
     catch (error) {
+        let mensagemErro = 'Erro desconhecido';
+        if (error instanceof Error) {
+            mensagemErro = error.message;
+        }
         logger.error('Falha no banco de dados', {
-            error: error instanceof Error ? error.message : 'Erro desconhecido'
+            error: mensagemErro
         });
         if (process.env.NODE_ENV === 'production') {
             logger.warn('Continuando sem banco de dados em produção');
@@ -66,7 +74,7 @@ async function initializeDatabase() {
         }
     }
 }
-app.use((req, res, next) => {
+function cacheECorsBasicos(req, res, next) {
     if (!res.getHeader('Cache-Control')) {
         res.setHeader('Cache-Control', 'max-age=300, public, must-revalidate');
         res.setHeader('Pragma', 'no-cache');
@@ -78,7 +86,8 @@ app.use((req, res, next) => {
         res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     }
     next();
-});
+}
+app.use(cacheECorsBasicos);
 app.use((0, etag_js_1.etagMiddleware)({
     excludePaths: ['/resolve'],
     defaultMaxAge: 300,
@@ -86,11 +95,17 @@ app.use((0, etag_js_1.etagMiddleware)({
 function sendManifest(req, res, loggerName, extraLog = {}) {
     const ultraLogger = new logger_js_1.Logger(loggerName);
     const apiKey = req.params.apiKey;
+    const quality = req.params.quality;
+    let apiKeyPreview = 'NONE';
+    if (apiKey) {
+        apiKeyPreview = apiKey.substring(0, 4) + '...' + apiKey.substring(apiKey.length - 4);
+    }
     ultraLogger.info('MANIFEST solicitado', {
         requestId: req._ultraDebugId,
-        apiKeyPreview: apiKey ? (apiKey.substring(0, 4) + '...' + apiKey.substring(apiKey.length - 4)) : 'NONE',
+        apiKeyPreview: apiKeyPreview,
         apiKeyLength: apiKey?.length || 0,
         manifestId: manifest_js_1.manifest.id,
+        quality: quality,
         manifestVersion: manifest_js_1.manifest.version,
         host: req.get('host'),
         origin: req.get('origin'),
@@ -121,38 +136,58 @@ function sendConfigure(req, res, loggerName, extraLog = {}) {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.end((0, configureTemplate_js_1.configureTemplate)(manifest_js_1.manifest, apiKey));
 }
-app.get('/manifest.json', (0, ultraDebug_js_1.manifestDebugMiddleware)(), (req, res) => {
+function rotaManifestPadrao(req, res) {
     sendManifest(req, res, 'SDK-MANIFEST');
-});
-app.get('/torbox=:apiKey/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), (req, res) => {
+}
+app.get('/manifest.json', (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestPadrao);
+function rotaManifestTorbox(req, res) {
     sendManifest(req, res, 'TORBOX-MANIFEST');
-});
-app.get('/realdebrid=:apiKey/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), (req, res) => {
+}
+app.get('/torbox=:apiKey/qualidade=:quality/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestTorbox);
+app.get('/torbox=:apiKey/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestTorbox);
+function rotaManifestRealDebrid(req, res) {
     sendManifest(req, res, 'RD-MANIFEST');
-});
-app.get('/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), (req, res) => {
+}
+app.get('/realdebrid=:apiKey/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestRealDebrid);
+function rotaConfigurePadrao(req, res) {
     sendConfigure(req, res, 'SDK-CONFIGURE');
-});
-app.get('/torbox=:apiKey/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), (req, res) => {
+}
+app.get('/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigurePadrao);
+function rotaConfigureTorbox(req, res) {
     sendConfigure(req, res, 'NUVIO-CONFIGURE');
-});
-app.get('/realdebrid=:apiKey/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), (req, res) => {
+}
+app.get('/torbox=:apiKey/qualidade=:quality/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigureTorbox);
+app.get('/torbox=:apiKey/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigureTorbox);
+function rotaConfigureRealDebrid(req, res) {
     sendConfigure(req, res, 'NUVIO-CONFIGURE-RD');
-});
-app.get('/torbox=:apiKey/stream/:type/:id.json', rateLimit_js_1.torrentioRateLimiter, async (req, res) => {
+}
+app.get('/realdebrid=:apiKey/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigureRealDebrid);
+function resumirStream(s) {
+    const provider = (s.title || '').match(/⚙️\s*([^\n]+)/)?.[1] || '?';
+    const quality = s.behaviorHints?.streamQuality || '?';
+    const name = (s.title || '').split('\n')[0].substring(0, 50);
+    return `${provider} ${quality} | ${name}`;
+}
+async function rotaStreamTorbox(req, res) {
     const ultraLogger = new logger_js_1.Logger('STREAM-TORBOX');
-    const { apiKey, type, id } = req.params;
+    const { apiKey, type, id, quality } = req.params;
     const decodedId = decodeURIComponent(id);
     const requestId = req._ultraDebugId || 'no-id';
     let tmdbInfo = null;
     const imdbMatch = decodedId.match(/^(tt\d+)/);
-    const imdbId = imdbMatch ? imdbMatch[1] : null;
+    let imdbId = null;
+    if (imdbMatch) {
+        imdbId = imdbMatch[1];
+    }
     if (imdbId) {
         try {
             const { StreamHandler } = await import('./stream/StreamHandler.js');
             const streamHandler = StreamHandler.getInstance();
             const seasonMatch = decodedId.match(/^tt\d+:(\d+):(\d+)/);
-            const season = seasonMatch ? parseInt(seasonMatch[1]) : undefined;
+            let season = undefined;
+            if (seasonMatch) {
+                season = parseInt(seasonMatch[1]);
+            }
             const tmdb = await streamHandler.catalog.getTmdbSearchData(imdbId, season);
             tmdbInfo = {
                 imdbId,
@@ -169,14 +204,19 @@ app.get('/torbox=:apiKey/stream/:type/:id.json', rateLimit_js_1.torrentioRateLim
             tmdbInfo = { error: 'Falha ao obter dados TMDB' };
         }
     }
+    let apiKeyPreview = 'NONE';
+    if (apiKey) {
+        apiKeyPreview = apiKey.substring(0, 4) + '...' + apiKey.substring(apiKey.length - 4);
+    }
     ultraLogger.info('═══════════════════════════════════════', {});
     ultraLogger.info(' STREAM SOLICITADO (Torbox route)', {
         requestId,
         type,
+        quality: quality,
         id: decodedId,
         apiKeyPresent: !!apiKey,
         apiKeyLength: apiKey?.length || 0,
-        apiKeyPreview: apiKey ? (apiKey.substring(0, 4) + '...' + apiKey.substring(apiKey.length - 4)) : 'NONE',
+        apiKeyPreview: apiKeyPreview,
         host: req.get('host'),
         origin: req.get('origin'),
         userAgent: req.get('user-agent')?.substring(0, 100),
@@ -188,10 +228,14 @@ app.get('/torbox=:apiKey/stream/:type/:id.json', rateLimit_js_1.torrentioRateLim
     res.setHeader('Access-Control-Expose-Headers', 'Content-Type, Content-Length');
     try {
         if (!apiKey || apiKey.length < 10) {
+            let motivo = 'API Key muito curta (< 10 chars)';
+            if (!apiKey) {
+                motivo = 'API Key ausente';
+            }
             ultraLogger.warn(' API Key inválida ou ausente para stream', {
                 requestId,
                 apiKeyLength: apiKey?.length || 0,
-                reason: !apiKey ? 'API Key ausente' : 'API Key muito curta (< 10 chars)',
+                reason: motivo,
             });
             return res.json({ streams: [] });
         }
@@ -207,64 +251,84 @@ app.get('/torbox=:apiKey/stream/:type/:id.json', rateLimit_js_1.torrentioRateLim
             id: decodedId,
             apiKey: apiKey,
             config: {
-                quality: 'Todas as Qualidades',
+                quality: quality && quality.split(","),
                 language: 'pt-BR',
                 streamType: 'direct',
                 maxResults: '25'
             }
         };
         const result = await streamHandler.handleStreamRequest(streamRequest);
+        const primeirosStreams = result.streams?.slice(0, 8) || [];
+        const resumo = [];
+        for (let i = 0; i < primeirosStreams.length; i++) {
+            resumo.push(resumirStream(primeirosStreams[i]));
+        }
         ultraLogger.info(' STREAM RESULT retornado', {
             requestId,
             totalStreams: result.streams?.length || 0,
-            resumo: result.streams?.slice(0, 8).map((s) => {
-                const provider = (s.title || '').match(/⚙️\s*([^\n]+)/)?.[1] || '?';
-                const quality = s.behaviorHints?.streamQuality || '?';
-                const name = (s.title || '').split('\n')[0].substring(0, 50);
-                return `${provider} ${quality} | ${name}`;
-            }),
+            resumo: resumo,
         });
-        result.streams.forEach((stream) => {
+        for (let i = 0; i < result.streams.length; i++) {
+            const stream = result.streams[i];
             let quality = 'unknown';
             if (stream.behaviorHints?.streamQuality) {
                 quality = stream.behaviorHints.streamQuality;
             }
             else if (stream.title) {
-                if (stream.title.includes('1080p') || stream.title.includes('1080'))
+                if (stream.title.includes('1080p') || stream.title.includes('1080')) {
                     quality = '1080p';
-                else if (stream.title.includes('720p') || stream.title.includes('720'))
+                }
+                else if (stream.title.includes('720p') || stream.title.includes('720')) {
                     quality = '720p';
-                else if (stream.title.includes('2160p') || stream.title.includes('4K'))
+                }
+                else if (stream.title.includes('2160p') || stream.title.includes('4K')) {
                     quality = '2160p';
-                else if (stream.title.includes('HD'))
+                }
+                else if (stream.title.includes('HD')) {
                     quality = 'HD';
+                }
             }
             MetricsService_js_1.metricsService.recordStreamReturned(type, quality);
-        });
+        }
         return res.json(result);
     }
     catch (error) {
-        const errorMsg = error instanceof Error ? error.message : 'Erro desconhecido';
+        let errorMsg = 'Erro desconhecido';
+        let stackTrace = undefined;
+        if (error instanceof Error) {
+            errorMsg = error.message;
+            stackTrace = error.stack?.substring(0, 500);
+        }
         ultraLogger.error(' ERRO FATAL na rota Torrentio Stream', {
             requestId,
             error: errorMsg,
-            stack: error instanceof Error ? error.stack?.substring(0, 500) : undefined,
+            stack: stackTrace,
             type,
             id: decodedId,
         });
         return res.json({ streams: [] });
     }
-});
-app.use((req, res, next) => {
+}
+app.get('/torbox=:apiKey/qualidade=:quality/stream/:type/:id.json', rateLimit_js_1.torrentioRateLimiter, rotaStreamTorbox);
+app.get('/torbox=:apiKey/stream/:type/:id.json', rateLimit_js_1.torrentioRateLimiter, rotaStreamTorbox);
+function pularSeJaTratadoPeloTorrentio(req, res, next) {
     if (req._torrentioHandled) {
         return next('route');
     }
     next();
-});
-app.use((req, res, next) => {
+}
+app.use(pularSeJaTratadoPeloTorrentio);
+function logarRotasDoSdk(req, res, next) {
     const sdkLogger = new logger_js_1.Logger('SDK-Router');
     const sdkPaths = ['/manifest.json', '/stream/', '/configure'];
-    const isSdkPath = sdkPaths.some(p => req.path === p || req.path.startsWith(p));
+    let isSdkPath = false;
+    for (let i = 0; i < sdkPaths.length; i++) {
+        const p = sdkPaths[i];
+        if (req.path === p || req.path.startsWith(p)) {
+            isSdkPath = true;
+            break;
+        }
+    }
     if (isSdkPath) {
         sdkLogger.info(' Rota caiu no Stremio SDK Router', {
             requestId: req._ultraDebugId,
@@ -276,7 +340,8 @@ app.use((req, res, next) => {
         });
     }
     next();
-});
+}
+app.use(logarRotasDoSdk);
 async function startServer() {
     try {
         const startupLogger = new logger_js_1.Logger('Startup');
@@ -288,13 +353,20 @@ async function startServer() {
         const builder = (0, streamHandlerBuilder_js_1.createStremioBuilder)(manifest_js_1.manifest);
         const stremioRouter = (0, streamHandlerBuilder_js_1.getStremioRouter)(builder);
         app.use(stremioRouter);
-        const port = process.env.PORT ? parseInt(process.env.PORT) : 7000;
+        let port = 7000;
+        if (process.env.PORT) {
+            port = parseInt(process.env.PORT);
+        }
         (0, serverFunctions_js_1.createServer)(app, port);
         CamCleanupService_js_1.CamCleanupService.getInstance().start();
     }
     catch (error) {
+        let mensagemErro = 'Erro desconhecido';
+        if (error instanceof Error) {
+            mensagemErro = error.message;
+        }
         logger.error('Falha na inicializacao do servidor', {
-            error: error instanceof Error ? error.message : 'Erro desconhecido'
+            error: mensagemErro
         });
         process.exit(1);
     }
