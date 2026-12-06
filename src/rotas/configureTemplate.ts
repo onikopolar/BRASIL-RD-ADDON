@@ -12,9 +12,10 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
     let urlProtegida = protegerUrl(initialApiKey);
 
     return `<!DOCTYPE html>
-    <html style="background-image: url(${background});">
+    <html>
     <head>
         <meta charset="utf-8">
+        <meta name="referrer" content="no-referrer">
         <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
         <title>${manifest.name} - Stremio Addon</title>
         
@@ -27,6 +28,7 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
                 background-position: center center; 
                 background-repeat: no-repeat; 
                 box-shadow: inset 0 0 0 2000px rgb(0 0 0 / 60%); 
+                background-image: url(${background});
             }
             body { display: flex; font-family: 'Open Sans', Arial, sans-serif; color: white; }
             h1 { font-size: 3.8vh; font-weight: 700; margin: 0; }
@@ -127,13 +129,13 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
 
         </style>
         
-        <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,700&display=swap" rel="stylesheet">
+        <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,700&display=swap" rel="stylesheet" referrerpolicy="no-referrer">
     </head>
     
     <body>
         <div id="addon">
             <div class="logo">
-                <img src="${logo}" alt="${manifest.name} Logo">
+                <img src="${logo}" alt="${manifest.name} Logo" referrerpolicy="no-referrer">
             </div>
             
             <h1 class="name">${manifest.name}</h1>
@@ -154,7 +156,7 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
                 <div class="form-element">
                     <div class="label-to-top">
                         Chave de API do Torbox 
-                        <a href="https://torbox.app/" target="_blank" class="api-link">
+                        <a href="https://torbox.app/" target="_blank" rel="noreferrer" class="api-link">
                             (Obtenha sua API aqui)
                         </a>
                     </div>
@@ -183,7 +185,7 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
 
                     <div class="info-text">
                         Documentação completa: 
-                        <a href="https://github.com/onikopolar/BRASIL-RD-ADDON" target="_blank" class="api-link">
+                        <a href="https://github.com/onikopolar/BRASIL-RD-ADDON" target="_blank" rel="noreferrer" class="api-link">
                             GitHub Oficial
                         </a>
                     </div>
