@@ -136,7 +136,7 @@ export const INDICADORES_INTERNACIONAL_TORRENTS = [
   'yg', 'KyoGo', 'kyogo', 'english', 'English', 'hindi', 'Hindi',
   'turg', 'Turg', 'TURG', 'fitgirl', 'FitGirl', 'steamrip',
   'g4ris', 'rartv', 'ntb', 'bone', 'BONE', 'ION10', '10bit', 'CM', 'RDNYB', 'DCPRiP',
-  'legedando', 'legedanda', 'legedados', 'legedadas',
+  'legedando', 'legedanda', 'legedados', 'legedadas', 
 ];
 
 // topo do arquivo, perto dos outros exports
@@ -146,9 +146,9 @@ export const RANGE_TEMPORADA_REGEX =
 
 export const COLLECTION_WORDS_FILMES = new Set([
   'trilogia', 'colecao', 'coleção', 'quadrilogy', 'quadrilogia',
-  'coletanea', 'franquia', 'duologia',
+  'coletanea', 'franquia', 'duologia', 'Colection',
   'collection', 'complete collection', 'the complete collection',
-  'movie collection', 'film collection',
+  'movie collection', 'film collection', 'coletania', 'completa',
   'todos os filmes', 'all movies', 'all films', 'todos filmes',
 ]);
 

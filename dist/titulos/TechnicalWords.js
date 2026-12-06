@@ -144,9 +144,9 @@ exports.INDICADORES_INTERNACIONAL_TORRENTS = [
 exports.RANGE_TEMPORADA_REGEX = /\b(\d{1,2})\s*[ªº°]?\s*(?:a|ao|aos|ate|-|–|—|~)\s*(\d{1,2})\s*[ªº°]?\s*temporadas?\b/i;
 exports.COLLECTION_WORDS_FILMES = new Set([
     'trilogia', 'colecao', 'coleção', 'quadrilogy', 'quadrilogia',
-    'coletanea', 'franquia', 'duologia',
+    'coletanea', 'franquia', 'duologia', 'Colection',
     'collection', 'complete collection', 'the complete collection',
-    'movie collection', 'film collection',
+    'movie collection', 'film collection', 'coletania', 'completa',
     'todos os filmes', 'all movies', 'all films', 'todos filmes',
 ]);
 exports.COLLECTION_WORDS_SERIES = new Set([

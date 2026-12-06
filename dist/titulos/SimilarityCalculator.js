@@ -210,7 +210,7 @@ class SimilarityCalculator {
             this.resultCache.set(resultKey, result, this.RESULT_TTL);
             return result;
         }
-        if (isCollection && melhor.score >= 0.5) {
+        if (isCollection && melhor.score >= 0.3) {
             const result = {
                 matches: true,
                 similarity: 0.8,

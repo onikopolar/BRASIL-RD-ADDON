@@ -309,7 +309,7 @@ export class SimilarityCalculator {
       return result;
     }
 
-    if (isCollection && melhor.score >= 0.5) {
+    if (isCollection && melhor.score >= 0.3) {
       const result: SmartTitleMatch = {
         matches: true,
         similarity: 0.8,
