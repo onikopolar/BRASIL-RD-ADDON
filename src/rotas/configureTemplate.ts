@@ -1,4 +1,6 @@
 import { Logger } from '../utils/logger.js';
+import { protegerUrl } from '../utils/protegerUrl.js';
+
 
 const logger = new Logger('ConfigureTemplate');
 
@@ -7,6 +9,7 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
     const logo = manifest.logo || 'https://dl.strem.io/addon-logo.png';
     const configKey = manifest.config?.[0]?.key || 'apiKey';
     const initialApiKey = apiKey?.trim() || '';
+    let urlProtegida = protegerUrl(initialApiKey);
 
     return `<!DOCTYPE html>
     <html style="background-image: url(${background});">
@@ -163,7 +166,7 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
                            required 
                            placeholder="Cole sua chave de API do Torbox"
                            autocomplete="off"
-                           value="${initialApiKey}" />
+                           value="${urlProtegida}" />
 
                     <details id="DetalhesQualidade" style="display: none;">
                     <summary>Selecione qualidades (opcional)</summary>
