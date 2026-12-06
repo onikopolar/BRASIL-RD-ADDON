@@ -24,6 +24,7 @@ interface DatabaseStreamResult {
   streams: Stream[];
   source: 'database' | 'catalog' | 'scraping';
   processingTime: number;
+  StreamsAtuaisBanco: number
 }
 
 interface SeedsCheckEntry {
@@ -115,13 +116,19 @@ export class StreamHandler {
         }
       }
 
+      // Agora o código lê quantos torrents tem no imdb direto da variavel StreamsAtuaisBanco, antes do filtro trabalhar.
       const dbResult = await this.getStreamsFromDatabase(request);
-      if (dbResult.success && dbResult.streams.length > 0) {
+      if (dbResult.success && dbResult.StreamsAtuaisBanco > 0) {
         this.stats.servedFromDatabase++;
+
         const originalCount = dbResult.streams.length;
+
         const deduped = this.catalogProvider.removeDuplicatesByInfoHash(dbResult.streams);
+
         this.stats.duplicatesRemoved += originalCount - deduped.length;
+
         const sorted = this.streamFormatter.sortStreamsByQuality(deduped);
+
         this.registerTitlesForStreams(sorted, tmdbTitles, tmdbYear);
         return { streams: sorted };
       }
@@ -294,6 +301,7 @@ export class StreamHandler {
     try {
       const imdbId = this.extractImdbIdFromRequest(request);
       if (!imdbId) return {
+        StreamsAtuaisBanco: 0,
         success: false,
         streams: [],
         source: 'database',
@@ -344,6 +352,10 @@ export class StreamHandler {
         }
       }
 
+      // Ele salva o numero de quantos torrents tem no banco salvos. Antes do filtro de qualidade passar por ele.
+      const totalNoBanco = await Torrent.count({ where })
+      console.log('TotalNoBanco:', totalNoBanco)
+
 
       // Aqui funciona a lógica irada de filtro de qualidade, ou melhor, onde acontece a decisão.
       const filtrarQualidades = request.config?.quality
@@ -355,9 +367,7 @@ export class StreamHandler {
         return resultadoItem
       })) {
         where.qualidade = [...filtrarQualidades, 'HD']
-
       }
-
 
       const torrents = await Torrent.findAll({
         where,
@@ -382,13 +392,19 @@ export class StreamHandler {
         if (stream) streams.push(stream);
       }
 
-      return { success: true, streams, source: 'database', processingTime: Date.now() - startTime };
+      return {
+        success: true, streams,
+        source: 'database',
+        processingTime: Date.now() - startTime,
+        StreamsAtuaisBanco: totalNoBanco
+      };
+
     } catch (error) {
       this.logger.error('Erro na busca no banco', {
         error: error instanceof Error ? error.message : 'Erro desconhecido',
         tempo: Date.now() - startTime
       });
-      return { success: false, streams: [], source: 'database', processingTime: Date.now() - startTime };
+      return { success: false, streams: [], source: 'database', processingTime: Date.now() - startTime, StreamsAtuaisBanco: 0 };
     }
   }
 
@@ -441,9 +457,9 @@ export class StreamHandler {
     const startTime = Date.now();
     try {
       const streams = await this.catalogProvider.getStreamsFromCatalog(request);
-      return { success: true, streams, source: 'catalog', processingTime: Date.now() - startTime };
+      return { success: true, streams, source: 'catalog', processingTime: Date.now() - startTime, StreamsAtuaisBanco: 0 };
     } catch (error) {
-      return { success: false, streams: [], source: 'catalog', processingTime: Date.now() - startTime };
+      return { success: false, streams: [], source: 'catalog', processingTime: Date.now() - startTime, StreamsAtuaisBanco: 0 };
     }
   }
 

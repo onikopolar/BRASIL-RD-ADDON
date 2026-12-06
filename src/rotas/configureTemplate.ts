@@ -112,6 +112,16 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
                 button { font-size: 1.8vh; padding: 1.3vh; }
                 .logo { height: 9vh; width: 9vh; }
             }
+
+            summary {
+                margin-top: 10px;
+                cursor: pointer;
+                padding: 8px;
+                border: 1px solid #6b2424;
+                border-radius: 2px;
+                background: #78383880;
+            }
+
         </style>
         
         <link href="https://fonts.googleapis.com/css?family=Open+Sans:400,600,700&display=swap" rel="stylesheet">
@@ -154,7 +164,20 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
                            placeholder="Cole sua chave de API do Torbox"
                            autocomplete="off"
                            value="${initialApiKey}" />
-                    
+
+                    <details id="DetalhesQualidade" style="display: none;">
+                    <summary>Selecione qualidades (opcional)</summary>
+                    <input type="checkbox" id="unico4k" value="2160p" />
+                    <label for="unico4k">4K</label>
+                    <input type="checkbox" id="unico1080" value="1080p" />
+                    <label for="unico1080">1080p</label>
+                    <input type="checkbox" id="unico720" value="720p" />
+                    <label for="unico720">720p</label>
+
+                    </details>
+
+
+
                     <div class="info-text">
                         Documentação completa: 
                         <a href="https://github.com/onikopolar/BRASIL-RD-ADDON" target="_blank" class="api-link">
@@ -199,6 +222,7 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
                 const directUrl = document.getElementById('directUrl');
                 const directUrlSection = document.getElementById('directUrlSection');
                 const mainForm = document.getElementById('mainForm');
+                const escolhaQualidade = document.getElementById('DetalhesQualidade')
 
                 function getBaseUrl() {
                     return window.location.protocol + '//' + window.location.host;
@@ -208,27 +232,56 @@ export const configureTemplate = (manifest: any, apiKey?: string) => {
                     const apiKey = apiKeyInput.value.trim();
                     const baseUrl = getBaseUrl();
 
+
                     if (apiKey) {
-                        const manifestUrl = baseUrl + '/torbox=' + encodeURIComponent(apiKey) + '/manifest.json';
+                        const qualidadesMarcadas = [];
+                        if (unico4k.checked) {
+                        
+                        qualidadesMarcadas.push(unico4k.value)
+                        }
+                        
+                        if (unico1080.checked) {
+                         qualidadesMarcadas.push(unico1080.value)} 
+                         
+                        if (unico720.checked) {
+                        qualidadesMarcadas.push(unico720.value)}
+
+                        // uma string porque ele vai receber os valores de qualidadesMarcadas e adicionar com join na url 
+                        let urlComQualidade = ''
+                        console.log("Marcados:", unico4k.checked, unico1080.checked, unico720.checked);
+
+                        if (qualidadesMarcadas.length !== 0) {
+
+                                urlComQualidade = '/qualidade=' + qualidadesMarcadas.join(',')
+                            }
+                        console.log("UrlComQualidade final:", urlComQualidade);
+
+                        const manifestUrl = baseUrl + '/torbox=' +  encodeURIComponent(apiKey) + urlComQualidade + '/manifest.json';
                         directUrl.value = manifestUrl;
                         directUrlSection.style.display = 'block';
                         installButtons.classList.add('visible');
 
+
                         // Stremio: usa protocolo stremio://
-                        installStremioLink.href = 'stremio://' + window.location.host + '/torbox=' + encodeURIComponent(apiKey) + '/manifest.json';
+                        installStremioLink.href = 'stremio://' + window.location.host + '/torbox=' + encodeURIComponent(apiKey)  + urlComQualidade + '/manifest.json';
 
                         // Nuvio: usa deep link nuvio://
-                        installNuvioLink.href = 'nuvio://' + window.location.host + '/torbox=' + encodeURIComponent(apiKey) + '/manifest.json';
+                        installNuvioLink.href = 'nuvio://' + window.location.host + '/torbox=' + encodeURIComponent(apiKey) + urlComQualidade + '/manifest.json';
+                        escolhaQualidade.style.display = 'block'
                     } else {
                         installButtons.classList.remove('visible');
                         directUrl.value = '';
                         directUrlSection.style.display = 'none';
                         installStremioLink.href = '#';
                         installNuvioLink.href = '#';
+                        escolhaQualidade.style.display = 'none'
                     }
                 }
 
                 apiKeyInput.oninput = updateLinks;
+                unico4k.onchange = updateLinks;
+                unico1080.onchange = updateLinks;
+                unico720.onchange = updateLinks;
                 apiKeyInput.onpaste = () => setTimeout(updateLinks, 100);
                 mainForm.onsubmit = (e) => e.preventDefault();
                 

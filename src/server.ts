@@ -308,6 +308,7 @@ async function rotaStreamTorbox(req: any, res: any) {
             id: decodedId,
             apiKey: apiKey,
             config: {
+                // quality aqui é importante pois vai ser usado no filtro de qualidade. Feature vinda do configure.
                 quality: quality && quality.split(","),
                 language: 'pt-BR',
                 streamType: 'direct',

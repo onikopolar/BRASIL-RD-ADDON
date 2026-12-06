@@ -81,7 +81,7 @@ class StreamHandler {
                 }
             }
             const dbResult = await this.getStreamsFromDatabase(request);
-            if (dbResult.success && dbResult.streams.length > 0) {
+            if (dbResult.success && dbResult.StreamsAtuaisBanco > 0) {
                 this.stats.servedFromDatabase++;
                 const originalCount = dbResult.streams.length;
                 const deduped = this.catalogProvider.removeDuplicatesByInfoHash(dbResult.streams);
@@ -230,6 +230,7 @@ class StreamHandler {
             const imdbId = this.extractImdbIdFromRequest(request);
             if (!imdbId)
                 return {
+                    StreamsAtuaisBanco: 0,
                     success: false,
                     streams: [],
                     source: 'database',
@@ -275,6 +276,8 @@ class StreamHandler {
                     ];
                 }
             }
+            const totalNoBanco = await models_js_1.Torrent.count({ where });
+            console.log('TotalNoBanco:', totalNoBanco);
             const filtrarQualidades = request.config?.quality;
             if (filtrarQualidades && filtrarQualidades.every(function (item) {
                 const resultadoItem = (0, filtroQualidadeStream_js_1.verificarQualidade)(item);
@@ -303,14 +306,19 @@ class StreamHandler {
                 if (stream)
                     streams.push(stream);
             }
-            return { success: true, streams, source: 'database', processingTime: Date.now() - startTime };
+            return {
+                success: true, streams,
+                source: 'database',
+                processingTime: Date.now() - startTime,
+                StreamsAtuaisBanco: totalNoBanco
+            };
         }
         catch (error) {
             this.logger.error('Erro na busca no banco', {
                 error: error instanceof Error ? error.message : 'Erro desconhecido',
                 tempo: Date.now() - startTime
             });
-            return { success: false, streams: [], source: 'database', processingTime: Date.now() - startTime };
+            return { success: false, streams: [], source: 'database', processingTime: Date.now() - startTime, StreamsAtuaisBanco: 0 };
         }
     }
     async convertTorrentToStream(torrent, request) {
@@ -347,10 +355,10 @@ class StreamHandler {
         const startTime = Date.now();
         try {
             const streams = await this.catalogProvider.getStreamsFromCatalog(request);
-            return { success: true, streams, source: 'catalog', processingTime: Date.now() - startTime };
+            return { success: true, streams, source: 'catalog', processingTime: Date.now() - startTime, StreamsAtuaisBanco: 0 };
         }
         catch (error) {
-            return { success: false, streams: [], source: 'catalog', processingTime: Date.now() - startTime };
+            return { success: false, streams: [], source: 'catalog', processingTime: Date.now() - startTime, StreamsAtuaisBanco: 0 };
         }
     }
     extractImdbIdFromRequest(request) {
