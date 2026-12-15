@@ -10,7 +10,6 @@ const logger_js_1 = require("../../utils/logger.js");
 const qualityDetector_js_1 = require("../../lib/qualityDetector.js");
 const ImdbScraperService_js_1 = require("../../catalogo/ImdbScraperService.js");
 const wordpressScraper_js_1 = require("./wordpressScraper.js");
-const bludvScraper_js_1 = require("./bludvScraper.js");
 const starckScraper_js_1 = require("./starckScraper.js");
 const hdrScraper_js_1 = require("./hdrScraper.js");
 const TechnicalWords_js_1 = require("../../titulos/TechnicalWords.js");
@@ -51,7 +50,6 @@ class TorrentScraperService {
         this.qualityDetector = qualityDetector_js_1.QualityDetector.getInstance();
         this.tmdbScraper = tmdbScraper || ImdbScraperService_js_1.ImdbScraperService.getInstance();
         this.wpScraper = new wordpressScraper_js_1.WordPressScraper();
-        this.bludvScraper = new bludvScraper_js_1.BludvScraper();
     }
     async searchTorrents(query, type = 'movie', targetSeason, targetYear, imdbId, mediaType) {
         const startTime = Date.now();
@@ -64,10 +62,6 @@ class TorrentScraperService {
                 total: searchQueries.length,
             });
             const runs = await Promise.all([
-                this.runScraper('BLUDV', isScraperAtivo('bludv'), async () => {
-                    const raw = await this.bludvScraper.search(query, type, targetSeason, searchQueries, imdbId, mediaType);
-                    return dedupBy(raw, r => r.magnet);
-                }),
                 this.runScraper('WP', isScraperAtivo('wordpress'), async () => {
                     const raw = await this.wpScraper.search(query, type, targetSeason, searchQueries, imdbId, mediaType);
                     return dedupBy(raw, r => r.magnet);

@@ -5,7 +5,7 @@ import { TorrentResult } from './torrentTypes.js';
 import { QualityDetector } from '../../lib/qualityDetector.js';
 import { ImdbScraperService } from '../../catalogo/ImdbScraperService.js';
 import { WordPressScraper } from './wordpressScraper.js';
-import { BludvScraper } from './bludvScraper.js';
+// import { BludvScraper } from './bludvOficial.js';
 import { searchStarck } from './starckScraper.js';
 import { searchHdr } from './hdrScraper.js';
 import { extrairRangeEpisodios, TipoConteudo } from '../../titulos/TechnicalWords.js';
@@ -78,13 +78,13 @@ export class TorrentScraperService {
   private readonly qualityDetector: QualityDetector;
   private readonly tmdbScraper: ImdbScraperService;
   private readonly wpScraper: WordPressScraper;
-  private readonly bludvScraper: BludvScraper;
+  // private readonly bludvScraper: BludvScraper;
 
   constructor(tmdbScraper?: ImdbScraperService) {
     this.qualityDetector = QualityDetector.getInstance();
     this.tmdbScraper = tmdbScraper || ImdbScraperService.getInstance();
     this.wpScraper = new WordPressScraper();
-    this.bludvScraper = new BludvScraper();
+    // this.bludvScraper = new BludvScraper();
   }
 
   async searchTorrents(
@@ -110,10 +110,10 @@ export class TorrentScraperService {
       // Os 4 scrapers rodam em paralelo. runScraper cuida de enabled + catch + timing.
       // O mediaType chega pronto do CatalogProvider — ou 'movie', ou 'series'/'tv', ou undefined.
       const runs = await Promise.all([
-        this.runScraper('BLUDV', isScraperAtivo('bludv'), async () => {
-          const raw = await this.bludvScraper.search(query, type, targetSeason, searchQueries, imdbId, mediaType);
-          return dedupBy(raw, r => r.magnet);
-        }),
+        // this.runScraper('BLUDV', isScraperAtivo('bludv'), async () => {
+        //   const raw = await this.bludvScraper.search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType);
+        //   return dedupBy(raw, r => r.magnet);
+        // }),
         this.runScraper('WP', isScraperAtivo('wordpress'), async () => {
           const raw = await this.wpScraper.search(query, type, targetSeason, searchQueries, imdbId, mediaType);
           return dedupBy(raw, r => r.magnet);
