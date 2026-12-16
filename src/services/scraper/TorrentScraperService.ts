@@ -8,6 +8,7 @@ import { WordPressScraper } from './wordpressScraper.js';
 // import { BludvScraper } from './bludvOficial.js';
 import { searchStarck } from './starckScraper.js';
 import { searchHdr } from './hdrScraper.js';
+import { searchBetor } from './betorScraper.js';
 import { extrairRangeEpisodios, TipoConteudo } from '../../titulos/TechnicalWords.js';
 
 const logger = new Logger('TorrentScraperService');
@@ -114,6 +115,10 @@ export class TorrentScraperService {
         //   const raw = await this.bludvScraper.search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType);
         //   return dedupBy(raw, r => r.magnet);
         // }),
+        this.runScraper('BeTor', isScraperAtivo('betor'), async () => {
+          const raw = await searchBetor(query, type, targetSeason, searchQueries, imdbId, mediaType);
+          return dedupBy(raw, r => r.infoHash || r.magnet);
+        }),
         this.runScraper('WP', isScraperAtivo('wordpress'), async () => {
           const raw = await this.wpScraper.search(query, type, targetSeason, searchQueries, imdbId, mediaType);
           return dedupBy(raw, r => r.magnet);
@@ -433,7 +438,7 @@ export class TorrentScraperService {
   }
 
   getStats() {
-    const nomes = ['bludv', 'wordpress', 'starck', 'hdr'];
+    const nomes = ['bludv', 'betor', 'wordpress', 'starck', 'hdr'];
     return {
       provedoresAtivos: nomes.filter(isScraperAtivo).length,
     };
