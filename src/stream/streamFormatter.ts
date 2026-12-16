@@ -355,6 +355,8 @@ export class StreamFormatter {
       filename: this.sanitizarNomeArquivo(releaseFilename, true),
       streamQuality: qualidade,
       preferredAudioLanguage: 'por',
+      service: 'torbox',
+      cached: false,
       ...extras,
     };
 
@@ -582,7 +584,8 @@ export class StreamFormatter {
         videoSize: tamanhoBytes,
         seeders: seeds,
         indexer: provider,
-      }
+      },
+      { cached: true }
     );
 
     return stream;
@@ -620,6 +623,10 @@ export class StreamFormatter {
       const tierA = this.getTier(a);
       const tierB = this.getTier(b);
       if (tierA !== tierB) return tierA - tierB;
+
+      const cachedA = a.behaviorHints?.cached === true ? 1 : 0;
+      const cachedB = b.behaviorHints?.cached === true ? 1 : 0;
+      if (cachedA !== cachedB) return cachedB - cachedA;
 
       const seedsA = this.extrairSeeds(a);
       const seedsB = this.extrairSeeds(b);

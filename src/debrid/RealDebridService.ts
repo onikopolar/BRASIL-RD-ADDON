@@ -43,6 +43,17 @@ interface TorboxHashInfoResponse {
   success?: boolean;
 }
 
+interface TorboxCheckCachedResponse {
+  success?: boolean;
+  detail?: string;
+  data?: Record<string, any> | Array<{ hash?: string }> | boolean | null;
+}
+
+interface CachedStatusEntry {
+  cached: boolean;
+  ts: number;
+}
+
 // Erro customizado que carrega metadados pra classificação no retryableRequest.
 // Evita depender do shape do AxiosError depois do interceptor transformar o erro.
 interface TorboxClassifiedError extends Error {
@@ -57,6 +68,9 @@ export class TorboxService {
   private readonly maxRetries: number = 3;
   private readonly baseDelay: number = 1000;
   private static queuedTorrentCache = new Map<string, string>();
+  private static hashCachedStatus = new Map<string, CachedStatusEntry>();
+  private static readonly HASH_CACHE_TTL_MS = 5 * 60 * 1000; // 5 min
+  private static readonly HASH_CACHE_MAX_ENTRIES = 10000;
   private readonly videoExtensions: string[] = [
     '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v',
     '.mpg', '.mpeg', '.3gp', '.ts', '.mts', '.m2ts', '.vob'
@@ -319,6 +333,114 @@ export class TorboxService {
       });
       return null;
     }
+  }
+
+  /**
+   * Verifica em lote se uma lista de infoHashes está em cache no TorBox.
+   * Usa 1 única chamada GET /torrents/checkcached?hash=...&format=object com cache
+   * em memória de 5 minutos por hash para evitar rate limit e manter latência baixa.
+   * Nunca lança exceção — em caso de falha/timeout, os hashes não confirmados ficam como false.
+   */
+  async checkCachedHashes(hashes: string[], apiKey: string, timeoutMs = 4000): Promise<Map<string, boolean>> {
+    const result = new Map<string, boolean>();
+    if (!apiKey || apiKey.trim().length < 10 || hashes.length === 0) {
+      return result;
+    }
+
+    const uniqueHashes = Array.from(
+      new Set(
+        hashes
+          .map(h => (h || '').trim().toLowerCase())
+          .filter(h => /^[a-f0-9]{40}$/.test(h))
+      )
+    );
+    if (uniqueHashes.length === 0) return result;
+
+    const now = Date.now();
+    const toFetch: string[] = [];
+
+    for (const hash of uniqueHashes) {
+      const cached = TorboxService.hashCachedStatus.get(hash);
+      if (cached && now - cached.ts <= TorboxService.HASH_CACHE_TTL_MS) {
+        result.set(hash, cached.cached);
+      } else {
+        if (cached) TorboxService.hashCachedStatus.delete(hash);
+        toFetch.push(hash);
+      }
+    }
+
+    if (toFetch.length === 0) return result;
+
+    const CHUNK_SIZE = 50;
+    const startTime = Date.now();
+
+    for (let i = 0; i < toFetch.length; i += CHUNK_SIZE) {
+      const chunk = toFetch.slice(i, i + CHUNK_SIZE);
+      try {
+        const resp = await axios.get<TorboxCheckCachedResponse>(
+          `${config.torbox.baseUrl}/torrents/checkcached`,
+          {
+            ...getAxiosNetworkConfig(),
+            params: {
+              hash: chunk.join(','),
+              format: 'object',
+              list_files: 'false',
+            },
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              Accept: 'application/json',
+            },
+            timeout: timeoutMs,
+          }
+        );
+
+        if (resp.data?.success) {
+          const data = resp.data.data;
+          const cachedSet = new Set<string>();
+
+          if (Array.isArray(data)) {
+            for (const entry of data) {
+              if (entry?.hash) cachedSet.add(String(entry.hash).toLowerCase());
+            }
+          } else if (data && typeof data === 'object') {
+            for (const [k, v] of Object.entries(data)) {
+              if (v) cachedSet.add(k.toLowerCase());
+            }
+          }
+
+          const ts = Date.now();
+          for (const hash of chunk) {
+            const isCached = cachedSet.has(hash);
+            result.set(hash, isCached);
+            this.saveHashCachedStatus(hash, isCached, ts);
+          }
+
+          this.logger.debug('checkCachedHashes OK', {
+            consultados: chunk.length,
+            cacheados: cachedSet.size,
+            durationMs: Date.now() - startTime,
+          });
+        }
+      } catch (err: any) {
+        const status = err?.response?.status;
+        this.logger.debug('checkCachedHashes falhou (fallback uncached)', {
+          status: status || 'network',
+          hashes: chunk.length,
+          error: err?.message || 'erro',
+          durationMs: Date.now() - startTime,
+        });
+      }
+    }
+
+    return result;
+  }
+
+  private saveHashCachedStatus(hash: string, cached: boolean, ts: number): void {
+    if (TorboxService.hashCachedStatus.size >= TorboxService.HASH_CACHE_MAX_ENTRIES) {
+      const oldest = TorboxService.hashCachedStatus.keys().next().value;
+      if (oldest) TorboxService.hashCachedStatus.delete(oldest);
+    }
+    TorboxService.hashCachedStatus.set(hash, { cached, ts });
   }
 
   async selectFiles(_torrentId: string, _apiKey: string, _fileIds: string = 'all'): Promise<void> {
