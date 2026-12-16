@@ -5,7 +5,7 @@ import { TorrentResult } from './torrentTypes.js';
 import { QualityDetector } from '../../lib/qualityDetector.js';
 import { ImdbScraperService } from '../../catalogo/ImdbScraperService.js';
 import { WordPressScraper } from './wordpressScraper.js';
-// import { BludvScraper } from './bludvOficial.js';
+import { BludvScraper } from './bludvOficial.js';
 import { searchStarck } from './starckScraper.js';
 import { searchHdr } from './hdrScraper.js';
 import { extrairRangeEpisodios, TipoConteudo } from '../../titulos/TechnicalWords.js';
@@ -78,13 +78,13 @@ export class TorrentScraperService {
   private readonly qualityDetector: QualityDetector;
   private readonly tmdbScraper: ImdbScraperService;
   private readonly wpScraper: WordPressScraper;
-  // private readonly bludvScraper: BludvScraper;
+  private readonly bludvScraper: BludvScraper;
 
   constructor(tmdbScraper?: ImdbScraperService) {
     this.qualityDetector = QualityDetector.getInstance();
     this.tmdbScraper = tmdbScraper || ImdbScraperService.getInstance();
     this.wpScraper = new WordPressScraper();
-    // this.bludvScraper = new BludvScraper();
+    this.bludvScraper = new BludvScraper();
   }
 
   async searchTorrents(
@@ -93,7 +93,8 @@ export class TorrentScraperService {
     targetSeason?: number,
     targetYear?: number,
     imdbId?: string,
-    mediaType?: TipoConteudo
+    mediaType?: TipoConteudo,
+    targetEpisodio?: number
   ): Promise<TorrentResult[]> {
     const startTime = Date.now();
 
@@ -110,10 +111,7 @@ export class TorrentScraperService {
       // Os 4 scrapers rodam em paralelo. runScraper cuida de enabled + catch + timing.
       // O mediaType chega pronto do CatalogProvider — ou 'movie', ou 'series'/'tv', ou undefined.
       const runs = await Promise.all([
-        // this.runScraper('BLUDV', isScraperAtivo('bludv'), async () => {
-        //   const raw = await this.bludvScraper.search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType);
-        //   return dedupBy(raw, r => r.magnet);
-        // }),
+
         this.runScraper('WP', isScraperAtivo('wordpress'), async () => {
           const raw = await this.wpScraper.search(query, type, targetSeason, searchQueries, imdbId, mediaType);
           return dedupBy(raw, r => r.magnet);
@@ -129,6 +127,21 @@ export class TorrentScraperService {
           return mapAndFilter(deduped, r => this.mapHdrResult(r, type));
         }),
       ]);
+
+      // BLUDV roda separado — Playwright é lento e não deve competir com os outros
+      const BLUDV_TIMEOUT_MS = 8000;
+
+      const bludvRun = await Promise.race([
+        this.runScraper('BLUDV', isScraperAtivo('bludv'), async () => {
+          const raw = await this.bludvScraper.search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType, targetEpisodio);
+          return dedupBy(raw, r => r.magnet);
+        }),
+        new Promise<ScraperRun>(resolve => setTimeout(() => {
+          logger.warn('BLUDV timeout — abandonando', { timeoutMs: BLUDV_TIMEOUT_MS });
+          resolve({ nome: 'BLUDV', results: [], duration: BLUDV_TIMEOUT_MS });
+        }, BLUDV_TIMEOUT_MS)),
+      ]);
+      runs.push(bludvRun);
 
       const allResults = runs.flatMap(r => r.results);
       const duration = Date.now() - startTime;

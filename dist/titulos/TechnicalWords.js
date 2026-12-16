@@ -12,6 +12,8 @@ exports.containsBrazilianIndicators = containsBrazilianIndicators;
 exports.getTechnicalWordsStats = getTechnicalWordsStats;
 exports.getPotentialSequelNumbers = getPotentialSequelNumbers;
 exports.extrairAno = extrairAno;
+exports.extrairTamanhoMagnets = extrairTamanhoMagnets;
+exports.extrairIdioma = extrairIdioma;
 exports.extrairNumeroParte = extrairNumeroParte;
 exports.temporadaAlvoNoRange = temporadaAlvoNoRange;
 exports.extrairRangeEpisodios = extrairRangeEpisodios;
@@ -316,6 +318,20 @@ function extrairAno(texto) {
         return true;
     });
     return anos.length > 0 ? anos : undefined;
+}
+function extrairTamanhoMagnets(contextoSize) {
+    const pegarOSize = /\d+(\.\d+)?\sGB/i;
+    const pegarSizeMagnet = contextoSize.match(pegarOSize)?.[0];
+    return pegarSizeMagnet;
+}
+function extrairIdioma(idioma) {
+    let textoNormalizado = normalizarTexto(idioma);
+    const pegarFormatos = ["Dual Áudio", "Nacional", 'Legendado', "Dublado",];
+    let acharFormato = pegarFormatos.find(function (contem) {
+        let normalizarArray = normalizarTexto(contem);
+        return textoNormalizado.includes(normalizarArray);
+    });
+    return acharFormato ?? 'desconhecido';
 }
 function extrairNumeroParte(titulo) {
     if (!titulo)

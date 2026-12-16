@@ -231,7 +231,7 @@ export class CatalogProvider {
 
     const torrentResults = await this.torrentScraper.searchTorrents(
       searchQuery, type, finalSeason, tmdb.seasonYear ?? undefined, imdbId || undefined,
-      mediaTypeEfetivo
+      mediaTypeEfetivo, finalEpisode
     );
 
     this.logarResumo('PÓS-SCRAPER', torrentResults);

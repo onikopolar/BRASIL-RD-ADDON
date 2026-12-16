@@ -157,7 +157,7 @@ class CatalogProvider {
         if (type === 'series' && finalSeason) {
             searchQuery = `${searchQuery} Temporada ${finalSeason}`;
         }
-        const torrentResults = await this.torrentScraper.searchTorrents(searchQuery, type, finalSeason, tmdb.seasonYear ?? undefined, imdbId || undefined, mediaTypeEfetivo);
+        const torrentResults = await this.torrentScraper.searchTorrents(searchQuery, type, finalSeason, tmdb.seasonYear ?? undefined, imdbId || undefined, mediaTypeEfetivo, finalEpisode);
         this.logarResumo('PÓS-SCRAPER', torrentResults);
         await this.enrichTorrentsWithMagnetData(torrentResults);
         this.logarResumo('PÓS-ENRICH', torrentResults);

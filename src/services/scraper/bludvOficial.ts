@@ -4,10 +4,13 @@ import tls from 'tls';
 import { chromium } from 'playwright';
 import * as cheerio from 'cheerio';
 import axios from 'axios';
-import { extrairAno, TipoConteudo } from '../../titulos/TechnicalWords';
-import { searchHdr } from './hdrScraper';
+import { EpisodeRange, extrairAno, extrairIdioma, extrairRangeEpisodios, extrairTamanhoMagnets, isCollectionTitle, TipoConteudo } from '../../titulos/TechnicalWords';
+import { QualityDetector } from '../../lib/qualityDetector.js'
+import { match } from 'assert';
+import { link } from 'fs';
+import { Logger } from '../../utils/logger.js';
 
-
+const logger = new Logger('BLUDV');
 
 //Primeiro de tudo nós setamos os servers que vamos usar no lugar dos atuais.
 dns.setServers(['8.8.8.8', '1.1.1.1'])
@@ -47,6 +50,10 @@ class DnsAgent extends https.Agent {
 
 const dnsAgent = new DnsAgent(); // a gente vai passar essa constant depois num objeto {http: (nomedaconstante)}
 
+let querysParadas = new Map<string, number>();
+const tempoDefinidoMS = 30 * 60 * 1000;
+
+
 export class BludvScraper {
     async search(query: string,
         type: 'movie' | 'series',
@@ -54,8 +61,10 @@ export class BludvScraper {
         targetYear?: number,
         searchQueries?: string[],
         imdbId?: string,
-        mediaType?: TipoConteudo
+        mediaType?: TipoConteudo,
+        targetEpisodio?: number
     ) {
+        logger.info(`[BLUDV] search: "${query}" (${type}) imdb=${imdbId ?? '-'} S${targetSeason ?? '-'}E${targetEpisodio ?? '-'} ano=${targetYear ?? '-'} queries=${searchQueries?.length ?? 0}`);
 
         try {
 
@@ -63,15 +72,26 @@ export class BludvScraper {
 
             for (let queryPrimaria of searchQueries ?? []) {
 
+                const valorGuardado = querysParadas.get(queryPrimaria)
+                if (valorGuardado !== undefined && valorGuardado > Date.now()) {
+                    logger.info(`[BLUDV] cache HIT — query pulada`, { query: queryPrimaria })
+                    continue
+                } else if (valorGuardado !== undefined) {
+                    querysParadas.delete(queryPrimaria)   // expirou, limpa
+                }
+
+
+                let queryAntesDeProcurar = linksDosPosts.length;
+
                 // AQUI O BICHO VAI PEGAR
                 let urlBaseBludv = "https://bludv3.com/?s="  // url de pesquisa do bludv
                 const queryOriginal = queryPrimaria
-                console.log("Que tem nas querys? ", queryOriginal)
+                logger.debug("Que tem nas querys? ", queryOriginal)
 
                 let deixarTudoMinusculo = queryOriginal.toLowerCase()
                 let arrayDasQuerys: string[] = deixarTudoMinusculo.split(" ")
                 let urlCompleta = urlBaseBludv + encodeURIComponent(queryOriginal)  // EncodeURIComponent basicamente transforma o texto numa url legal, botando %20 nos espaços etc
-                console.log(urlCompleta)
+                logger.debug(urlCompleta)
 
                 const baixarUrlDaPagina = await axios.get(urlCompleta);
                 let verHtmlPagina = await baixarUrlDaPagina.data
@@ -82,17 +102,27 @@ export class BludvScraper {
                 //. (ponto) = "tem essa classe" espaço = "está dentro de"
                 $('article').each(function (index, elemento) {
                     let link = $(elemento).find('a').eq(0).attr('href');
-                    console.log(link)
+                    logger.debug("Ver o link: ",link)
+
+                    let verCollction = $(elemento).find('a').eq(0).text()
+                    let coleçãoDetectada = isCollectionTitle(verCollction, type)
+
+
                     const textoDoLink = $(elemento).text();
 
                     // lembra que ponto (.) é uma classe? então  a gente usa ponto (.) nome da classe que estamos atrá.
                     let imdbPost = $(elemento).find(".bp-imdb a").attr('href')
-                    console.log("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId)
+                    logger.debug("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId)
+
+                    if (coleçãoDetectada === true && link !== undefined && !linksDosPosts.includes(link)) {
+                        linksDosPosts.push(link)
+                    }
 
 
                     //  push com !linksDosPosts.includes(link) garante que o mesmo link não entra duas vezes
                     if (imdbId && imdbPost?.includes(imdbId) && link !== undefined && !linksDosPosts.includes(link)) {
                         linksDosPosts.push(link)
+
                     } else if (imdbPost === undefined) {
 
                         // Ele vai verifciar se alguma palavra da query tem no link
@@ -106,7 +136,14 @@ export class BludvScraper {
                     }
 
                 });
-                console.log("linkposts: ", linksDosPosts)
+                logger.debug("linkposts: ", linksDosPosts)
+
+                let queryDepoisDeProcurar = linksDosPosts.length
+
+                if (queryDepoisDeProcurar === queryAntesDeProcurar) {
+                    querysParadas.set(queryPrimaria, Date.now() + tempoDefinidoMS)
+                    logger.info('BLUDV criou cache negativo', { query: queryPrimaria, expiraEm: Date.now() + tempoDefinidoMS })
+                }
 
             }
 
@@ -115,8 +152,7 @@ export class BludvScraper {
 
             let magnetsEContexto = [];
 
-
-            console.log("ENTROU NO FOR! ENTROU NO POST!!")
+            logger.debug("ENTROU NO FOR! ENTROU NO POST!!")
             for (let links of linksDosPosts) {
 
                 let pegarAxios = await axios.get(links, { httpsAgent: dnsAgent }) //passamos a variavel do loop ali em cima, viu? legal né
@@ -135,7 +171,7 @@ export class BludvScraper {
                 // vamos achar a posição desse magnet e seu string "" que guarda ele dentro
                 let posicao = 0
 
-                console.log('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
+                logger.debug('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
 
                 //titulo do post  principal
                 let postHtmlFinal = undefined
@@ -148,7 +184,7 @@ export class BludvScraper {
                     let tituloHtmlCompleto = baixarHTML.data.substring(iniciohtmlPost, finalTituloHtml);
                     postHtmlFinal = tituloHtmlCompleto
                 }
-                console.log(postHtmlFinal)
+                logger.debug(postHtmlFinal)
 
                 // titulo do post original
                 let tituloOriginalPost = undefined
@@ -161,7 +197,11 @@ export class BludvScraper {
                     let tituloPost = baixarHTML.data.substring(tituloPostCortado, tituloPostFinal);
                     tituloOriginalPost = tituloPost
                 }
-                console.log(tituloOriginalPost)
+                logger.debug(tituloOriginalPost)
+
+                let ehColecao = tituloOriginalPost !== undefined && isCollectionTitle(tituloOriginalPost, type)
+
+
                 // verificar o ano do post
                 // 1. Pega o texto achatado da página
                 const textoPagina = cheerio.load(baixarHTML.data)('body').text();
@@ -173,18 +213,22 @@ export class BludvScraper {
                     acharInicioAno = undefined
                 } else {
                     let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
-                    if (targetYear !== undefined && anoDoPost?.includes(String(targetYear))) {
-                        let anoOficial = extrairAno(anoDoPost);
-                        if (targetYear !== undefined && anoOficial?.includes(targetYear)) {
-                            anoPostOriginal = targetYear;
+                    let anos = extrairAno(anoDoPost)
+                    if (anos !== undefined) {
+                        let anoMinimo = Math.min(...anos);
+                        let anoMaximo = Math.max(...anos);
+
+                        if (targetYear !== undefined && targetYear <= anoMaximo && targetYear >= anoMinimo) {
+                            anoPostOriginal = targetYear
+
                         } else {
-                            anoPostOriginal = undefined;
+                            continue
                         }
                     } else {
                         continue
                     }
                 }
-                console.log(anoPostOriginal)
+                logger.debug("Ver ano post: ",anoPostOriginal)
 
 
                 // verificar o imdb corretamente
@@ -200,24 +244,94 @@ export class BludvScraper {
                     imdbFinal = imdbCompletoPost
                 }
 
-                if (imdbFinal === undefined || imdbFinal.includes(imdbId)) {
+                if (ehColecao || imdbFinal === undefined || imdbFinal.includes(imdbId)) {
                 } else {
                     continue
                 }
-                console.log(imdbFinal)
+                logger.debug(imdbFinal)
 
                 // a gente guarda a posição do magnet
-                console.log('Vai Procurar magnets')
+                logger.debug('Vai Procurar magnets')
                 // sempre é true enquanto o break ainda não rolou!!!
+
+                // Acha sessão legendado do post
+                let acharLegendas = baixarHTML.data.matchAll(/<div class="bp-dl-cab"[^<]*?LEGENDAD./g);
+                let arrayLegendas = acharLegendas.next().value
+                logger.debug("tem legenda?", arrayLegendas)
+
+                let inicioLegenda: number
+                let fimLegenda: number
+
+                if (arrayLegendas === undefined) {
+                    inicioLegenda = 0
+                    fimLegenda = 0
+                } else {
+                    inicioLegenda = arrayLegendas.index
+                    fimLegenda = baixarHTML.data.indexOf('<div class="bp-dl-grupo"', inicioLegenda)
+                    if (fimLegenda < 0) {
+                        fimLegenda = baixarHTML.data.length
+                    }
+                }
+
+                // aqui ele precisa atualizar episodio.
+                let episodioCorreto: number | undefined
+                let episodioSalvoAtual: EpisodeRange | undefined
+
                 while (true) {
                     // "posicao" vai vir com a informação atualizada dizendo a ultima posição salva do magnet, fazendo o loop continuar pegando o proximo magnet
 
                     let inicioProtetor = baixarHTML.data.indexOf('magnet" href="', posicao);
                     let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
+
+                    // Guardar pro contexto de episodio.
+                    if (inicioProtetor === -1 && inicio === -1) break
+
                     // ou seja, ele começa de magnet.... e vai até achar a primeira o " da string que o guarda
                     let fim = baixarHTML.data.indexOf('"', inicio);
 
                     let acharMagnet = baixarHTML.data.substring(inicio, fim);
+
+                    //Tudo aqui é para achar contexto de episodio.
+                    let acharContextoEpisodio = baixarHTML.data.substring(posicao, inicioProtetor !== -1 ? inicioProtetor : inicio)
+
+                    if (posicao === 0) {
+
+                        let valorContextoMaior = Math.max(posicao, inicioProtetor !== -1 ? inicioProtetor : inicio) // ele pega o maior valor, no caso a  posição do primeiro magnet
+
+                        let contextoDiminuido = Math.max(0, valorContextoMaior - 200)
+                        acharContextoEpisodio = baixarHTML.data.substring(contextoDiminuido, inicioProtetor !== -1 ? inicioProtetor : inicio)
+                    }
+
+                    logger.debug('contexto episodio:', acharContextoEpisodio)
+
+                    if ((inicio >= inicioLegenda && inicio < fimLegenda) || (inicioProtetor >= inicioLegenda && inicioProtetor < fimLegenda)) {
+                        posicao = fimLegenda;
+                        continue
+                    }
+
+                    let verificarEpisodioCerto = extrairRangeEpisodios(acharContextoEpisodio)
+
+                    if (verificarEpisodioCerto !== null) {
+                        episodioSalvoAtual = verificarEpisodioCerto
+                    }
+
+                    const rangeAtivo = verificarEpisodioCerto ?? episodioSalvoAtual
+                    logger.debug("Ver oque o range eps tá salvando: ", rangeAtivo);
+
+                    if (rangeAtivo === undefined) {
+                        episodioCorreto = undefined
+
+                    } else if (rangeAtivo !== undefined && rangeAtivo.episodeStart === 0 && rangeAtivo.episodeEnd === 0) {
+                        episodioCorreto = undefined
+
+                        // se não for o episodio certo, atualiza a posição, parte pro proximo.
+                    } else if (rangeAtivo !== undefined && targetEpisodio != undefined && (targetEpisodio < rangeAtivo.episodeStart || targetEpisodio > rangeAtivo.episodeEnd)) {
+                        posicao = inicioProtetor !== -1 ? inicioProtetor + 14 : fim
+                        continue
+                    } else {
+                        episodioCorreto = targetEpisodio
+                    }
+
 
                     // depois usamos a posição do magent no segundo parametro, para poder buscar a string "
 
@@ -225,10 +339,10 @@ export class BludvScraper {
 
                     if (inicioProtetor !== -1) {
                         let acharLinhaProtetor = inicioProtetor + 14
+                        logger.debug("Quero ver esse protetor + 14 ai: ", acharLinhaProtetor)
                         inicio = acharLinhaProtetor
                         let fimProtetor = baixarHTML.data.indexOf('"', inicio);
                         let acharProtetor = baixarHTML.data.substring(fimProtetor, inicio)
-
 
                         // Pra ele não abrir uma janela na minha caraa gente usa um objeto do playwright
                         let esperaONavegadorAbrir = await chromium.launch({ headless: true }) // mas se quisermos ver o fluxo é só dar um false
@@ -289,7 +403,7 @@ export class BludvScraper {
                         let pegarMagnetFinal = htmlfinal.substring(pegarIniciomagnet, pegarFinalMagnet);
 
                         let magnetOficial = pegarMagnetFinal
-                        console.log("o que tem lá: ", magnetOficial)
+                        logger.debug("o que tem lá: ", magnetOficial)
 
                         await esperaONavegadorAbrir.close()
 
@@ -303,7 +417,7 @@ export class BludvScraper {
 
                         let maiorValor = Math.max(posicao, inicio) // ele pega o maior valor, no caso a  posição do primeiro magnet
 
-                        let contextoDiminuido = maiorValor - 500   // faz uma subtração e guarda o valor subtraido na variavel.
+                        let contextoDiminuido = maiorValor - 200   // faz uma subtração e guarda o valor subtraido na variavel.
 
                         if (contextoDiminuido < 0) {   // se em algum momento o valor for, ex: -200, ele transforma em 0
                             posicao = 0
@@ -312,23 +426,38 @@ export class BludvScraper {
                         }
                     }
 
-
-                    let contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio); // aqui ele tá pegando a posição final do ultimo torrent até o inicio do proximo e anotando contexto.
-
-
                     if (inicio < 0) break
 
-                    console.log('Posição do magnet', acharMagnet);
+                    const contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio); // aqui ele tá pegando a posição final do ultimo torrent até o inicio do proximo e anotando contexto.
+
+                    let acharIdiomaContexto = extrairIdioma(contextoEntreMagnets);
+                    logger.debug("Ver se idioma tá correto: ", acharIdiomaContexto)
+
+                    if (acharIdiomaContexto === "desconhecido") {
+                        const idiomaDoPost = extrairIdioma(postHtmlFinal ?? '')
+                        acharIdiomaContexto = idiomaDoPost
+                    }
+
+                    const chamarDetectorQualidade = QualityDetector.getInstance()
+                    let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets)
+                    logger.debug("Verificar qualidade Certa: ", qualidadeFinal)
+
+
+                    let acharSize = extrairTamanhoMagnets(contextoEntreMagnets);
+                    logger.debug("Ver o tamanhho que ele extraiu: ", acharSize)
+
+                    logger.debug('Posição do magnet', acharMagnet);
 
                     // salva o magnet no array
                     //salva tambem todo o contexto
                     magnetsEContexto.push({
                         magnet: acharMagnet.replace(/&amp;/g, '&'),
                         contexto: contextoEntreMagnets,
-                        size: "N/A",
-                        quality: "HD",
+                        size: acharSize ?? 'N/A',
+                        quality: qualidadeFinal,
+                        episode: episodioCorreto,
                         provider: "Bludv",
-                        language: "Dual Áudio",
+                        language: acharIdiomaContexto,
                         seeders: 0,
                         leechers: 0,
                         confidence: 0.7,
@@ -345,7 +474,7 @@ export class BludvScraper {
 
                 }
 
-                console.log("magnetsirados: ", magnetsEContexto)
+                logger.debug("magnetsirados: ", magnetsEContexto)
 
             }
 
@@ -358,9 +487,12 @@ export class BludvScraper {
         }
     }
 }
-
 const testarArquivo = new BludvScraper();
 
-(async () => {
-    await testarArquivo.search('Alien', 'movie', 0, 1979 , ['Alien'], "tt0078748",);
-})();
+// (async () => {
+//     console.log('--- 1ª chamada ---');
+//     await testarArquivo.search('jovens titans', 'series', undefined, 2006, ['jovens titans'], "tt0343314", undefined, undefined);
+
+//     console.log('--- 2ª chamada (deve pular via cache) ---');
+//     await testarArquivo.search('jovens titans', 'series', undefined, 2006, ['jovens titans'], "tt0343314", undefined, undefined);
+// })();

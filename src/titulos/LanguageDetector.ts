@@ -108,3 +108,5 @@ export class LanguageDetector {
     return this.verificarIdioma(tituloTorrent).ehPortugues;
   }
 }
+
+
