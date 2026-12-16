@@ -1,9 +1,7 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import dns from 'dns';
-import https from 'https';
-import tls from 'tls';
 import { Logger } from '../../utils/logger.js';
+import { getAxiosNetworkConfig } from '../../utils/proxyAgent.js';
 import { TorrentResult } from './torrentTypes.js';
 import { QualityDetector } from '../../lib/qualityDetector.js';
 import { analisarMagnet } from '../../magnet/magnetHelper.js';
@@ -19,39 +17,11 @@ const LEGENDADO_REGEX = new RegExp(
 
 const logger = new Logger('BludvScraper');
 
-dns.setServers(['8.8.8.8', '1.1.1.1']);
-
-class DnsAgent extends https.Agent {
-  createConnection(options: any, cb: any): any {
-    const hostname = options.hostname || options.host || '';
-    (dns as any).resolve4(hostname, (err: any, addresses: string[]) => {
-      if (err) return cb(err);
-      const sock = tls.connect({
-        host: addresses[0],
-        port: options.port || 443,
-        servername: hostname,
-        rejectUnauthorized: false,
-      }, () => cb(null, sock));
-      sock.on('error', cb);
-    });
-    return undefined as any;
-  }
-}
-
-const dnsAgent = new DnsAgent({ keepAlive: true });
-const lookupCustomizado = (hostname: string, _opts: any, cb: any) => {
-  dns.resolve4(hostname, (err, addresses) => {
-    if (err) return cb(err);
-    cb(null, addresses[0], 4);
-  });
-};
-
 const BASE_URL = 'https://bludvfilmes2.xyz';
 const PROVIDER = 'BLUDV Filmes';
 const AXIOS_OPTS = {
   timeout: 15000,
-  httpsAgent: dnsAgent,
-  lookup: lookupCustomizado,
+  ...getAxiosNetworkConfig(),
   headers: {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
     'Accept': 'text/html',

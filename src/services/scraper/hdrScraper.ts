@@ -1,7 +1,7 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { Logger } from '../../utils/logger.js';
-import { agenteHttps, lookupCustomizado } from './wordpressScraper.js';
+import { getAxiosNetworkConfig } from '../../utils/proxyAgent.js';
 import {
   extrairRangeEpisodios,
   extrairAno,
@@ -53,8 +53,7 @@ export const BROWSER_HEADERS: Record<string, string> = {
 
 export const axiosConfig = {
   timeout: 15000,
-  httpsAgent: agenteHttps,
-  lookup: lookupCustomizado,
+  ...getAxiosNetworkConfig(),
   headers: BROWSER_HEADERS,
 };
 

@@ -1,7 +1,7 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 import { Logger } from '../../utils/logger.js';
-import { agenteHttps, lookupCustomizado } from './wordpressScraper.js';
+import { getAxiosNetworkConfig } from '../../utils/proxyAgent.js';
 import { analisarMagnet } from '../../magnet/magnetHelper.js';
 import { extrairAno } from '../../titulos/TechnicalWords.js';
 import {
@@ -155,8 +155,7 @@ export interface ContagemClassificacao {
 
 export const axiosConfig = {
   timeout: 15000,
-  httpsAgent: agenteHttps,
-  lookup: lookupCustomizado,
+  ...getAxiosNetworkConfig(),
   headers: {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
     'Accept': 'text/html',

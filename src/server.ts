@@ -1,7 +1,5 @@
 import 'dotenv/config';
-
-import dns from 'dns';
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+import './utils/proxyAgent.js';
 
 import express from 'express';
 import cors from 'cors';
@@ -21,6 +19,7 @@ import { metricsService } from './catalogo/MetricsService.js';
 import { ultraDebugMiddleware, manifestDebugMiddleware, configureDebugMiddleware } from './middlewares/ultraDebug.js';
 import { etagMiddleware } from './middlewares/etag.js';
 import { CamCleanupService } from './services/scraper/CamCleanupService.js';
+import { setRuntimeBaseUrl } from './magnet/magnetHelper.js';
 
 const logger = new Logger('Main');
 const app = express();
@@ -132,10 +131,18 @@ function sendManifest(req: any, res: any, loggerName: string, extraLog: Record<s
         ...extraLog,
     });
 
+    const protocol = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
+    const host = req.get('host');
+    const resolvedBaseUrl = (process.env.BASE_URL || '').trim().replace(/\/+$/, '')
+        || (host ? `${protocol}://${host}` : `http://localhost:${process.env.PORT || 7000}`);
+
     res.setHeader('Cache-Control', 'max-age=86400, public');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, X-Request-ID, ETag');
-    res.json(manifest);
+    res.json({
+        ...manifest,
+        logo: `${resolvedBaseUrl}/videos/logo.png`,
+    });
 }
 
 function sendConfigure(req: any, res: any, loggerName: string, extraLog: Record<string, any> = {}) {
@@ -297,10 +304,12 @@ async function rotaStreamTorbox(req: any, res: any) {
         const { StreamHandler } = await import('./stream/StreamHandler.js');
         const streamHandler = StreamHandler.getInstance();
 
-        const protocol = req.get('x-forwarded-proto') || 'https';
+        const protocol = (req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim();
         const host = req.get('host');
         if (host) {
-            streamHandler.setStaticResponseBaseUrl(`${protocol}://${host}`);
+            const dynamicBaseUrl = `${protocol}://${host}`;
+            streamHandler.setStaticResponseBaseUrl(dynamicBaseUrl);
+            setRuntimeBaseUrl(dynamicBaseUrl);
         }
 
         const streamRequest = {
@@ -419,7 +428,7 @@ app.use(logarRotasDoSdk);
 async function startServer() {
     try {
         const startupLogger = new Logger('Startup');
-        startupLogger.info(`BRASIL RD Addon starting on port ${process.env.PORT || 7000}`);
+        startupLogger.info(`BrasilRD Addon starting on port ${process.env.PORT || 7000}`);
 
         await initializeDatabase();
 

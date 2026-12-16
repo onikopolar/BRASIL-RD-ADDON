@@ -284,10 +284,10 @@ export class StreamHandler {
   private convertToStreamFormat(informativeStream: any): Stream {
     const infoHash = `info-${Date.now()}-${Math.random().toString(36).substring(7)}`;
     return {
-      title: informativeStream.title || 'Brasil RD - Informacao',
-      name: informativeStream.name || 'Brasil RD - Mensagem Informativa',
-      description: informativeStream.description || 'Mensagem informativa do addon Brasil RD',
-      url: informativeStream.url || 'data:text/plain,Brasil%20RD%20-%20Mensagem%20informativa',
+      title: informativeStream.title || 'BrasilRD - Informacao',
+      name: informativeStream.name || 'BrasilRD - Mensagem Informativa',
+      description: informativeStream.description || 'Mensagem informativa do addon BrasilRD',
+      url: informativeStream.url || 'data:text/plain,BrasilRD%20-%20Mensagem%20informativa',
       behaviorHints: { notWebReady: true, bingeGroup: 'br-info' },
       status: 'available',
       infoHash: infoHash,

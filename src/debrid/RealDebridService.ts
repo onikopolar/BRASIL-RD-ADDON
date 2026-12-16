@@ -1,4 +1,5 @@
 import axios, { AxiosInstance, AxiosResponse, AxiosError } from 'axios';
+import { getAxiosNetworkConfig } from '../utils/proxyAgent.js';
 import { config } from '../config/index.js';
 import { Logger } from '../utils/logger.js';
 import { TorboxTorrentInfo, TorboxFile } from '../types/index.js';
@@ -103,6 +104,7 @@ export class TorboxService {
     const client = axios.create({
       baseURL: config.torbox.baseUrl,
       timeout: config.torbox.timeout || 30000,
+      ...getAxiosNetworkConfig(),
       headers: {
         'Authorization': `Bearer ${apiKey}`,
         'Content-Type': 'application/json'

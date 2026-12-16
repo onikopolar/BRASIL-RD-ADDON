@@ -10,7 +10,9 @@ import { searchHdr } from './hdrScraper';
 
 
 //Primeiro de tudo nós setamos os servers que vamos usar no lugar dos atuais.
-dns.setServers(['8.8.8.8', '1.1.1.1'])
+if (!process.env.PROXY_URL && !process.env.HTTPS_PROXY && !process.env.HTTP_PROXY) {
+  dns.setServers(['8.8.8.8', '1.1.1.1'])
+}
 
 class DnsAgent extends https.Agent {
 
