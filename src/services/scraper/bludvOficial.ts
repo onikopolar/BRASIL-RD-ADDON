@@ -429,7 +429,9 @@ export class BludvScraper {
                                 erro: e instanceof Error ? e.message : String(e),
                                 stack: e instanceof Error ? e.stack : undefined,
                             })
-                            throw e
+                            // Ajustes: não dá throw — pula este magnet e continua o loop pro próximo
+                            posicao = inicioProtetor !== -1 ? inicioProtetor + 14 : fim
+                            continue
                         } finally {
                             if (esperaONavegadorAbrir) {
                                 await esperaONavegadorAbrir.close().catch(() => { })
@@ -437,7 +439,9 @@ export class BludvScraper {
                         }
 
                         if (!magnetOficial) {
-                            throw new Error('Magnet não extraído do protetor')
+                            // Ajustes: em vez de throw, pula o magnet e continua
+                            posicao = inicioProtetor !== -1 ? inicioProtetor + 14 : fim
+                            continue
                         }
 
                         acharMagnet = magnetOficial  // substitui o acharmagnet LA de fora do if pelo magnet que achamos
@@ -526,6 +530,7 @@ export class BludvScraper {
         }
     }
 }
+
 const testarArquivo = new BludvScraper();
 
 // (async () => {

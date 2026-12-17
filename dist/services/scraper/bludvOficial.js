@@ -324,7 +324,8 @@ class BludvScraper {
                                 erro: e instanceof Error ? e.message : String(e),
                                 stack: e instanceof Error ? e.stack : undefined,
                             });
-                            throw e;
+                            posicao = inicioProtetor !== -1 ? inicioProtetor + 14 : fim;
+                            continue;
                         }
                         finally {
                             if (esperaONavegadorAbrir) {
@@ -332,7 +333,8 @@ class BludvScraper {
                             }
                         }
                         if (!magnetOficial) {
-                            throw new Error('Magnet não extraído do protetor');
+                            posicao = inicioProtetor !== -1 ? inicioProtetor + 14 : fim;
+                            continue;
                         }
                         acharMagnet = magnetOficial;
                         inicio = inicioProtetor;

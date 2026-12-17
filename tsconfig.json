@@ -28,7 +28,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.d.ts"
-  ],
+, "src/services/scraper/bludvScraper.txt antigo"  ],
   "exclude": [
     "node_modules",
     "dist",
