@@ -61,7 +61,7 @@ const TechnicalWords_js_1 = require("../../titulos/TechnicalWords.js");
 const TechnicalWords_js_2 = require("../../titulos/TechnicalWords.js");
 const SimilarityCalculator_js_1 = require("../../titulos/SimilarityCalculator.js");
 const logger = new logger_js_1.Logger('StarckScraper');
-const STARCK_BASE = 'https://starckfilmes-v32.com';
+const STARCK_BASE = 'https://starckfilmes-v36.com/';
 exports.STARCK_BASE = STARCK_BASE;
 const QUALIDADE_VALIDA_REGEX = /\b(\d{3,4}p|4k|uhd|fhd|full\s*hd|hd)\b/i;
 exports.QUALIDADE_VALIDA_REGEX = QUALIDADE_VALIDA_REGEX;
@@ -504,7 +504,11 @@ function extrairEpisodioDoContexto($, linkEl) {
     const parentP = $(linkEl).closest('p');
     const parentText = parentP.text().trim() || '';
     const range = (0, TechnicalWords_js_2.extrairRangeEpisodios)(parentText);
-    return range?.episodeStart && range.episodeStart > 0 ? range.episodeStart : undefined;
+    if (!range)
+        return null;
+    if (range.episodeStart <= 0 && range.seasonStart <= 0)
+        return null;
+    return range;
 }
 function normalizarIdiomaMetadata(lang) {
     if (!lang)
@@ -562,7 +566,7 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
         const magnet = extrairMagnetDoLink(cls.href);
         if (!magnet)
             continue;
-        const episode = extrairEpisodioDoContexto($, linkEl);
+        const range = extrairEpisodioDoContexto($, linkEl);
         const parentText = $(linkEl).closest('p').text().trim() || '';
         rawMagnets.push({
             magnet,
@@ -571,7 +575,8 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
             size: cls.tamanho || undefined,
             language: cls.idioma || undefined,
             format: cls.formato || undefined,
-            episode,
+            episode: range?.episodeStart && range.episodeStart > 0 ? range.episodeStart : undefined,
+            episodeEnd: range?.episodeEnd && range.episodeEnd > 0 ? range.episodeEnd : undefined,
         });
     }
     logger.debug(`Starck decode | links: total=${todosLinks.length}` +
@@ -595,6 +600,7 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
                 language: item.language,
                 format: item.format,
                 episode: item.episode,
+                episodeEnd: item.episodeEnd,
             };
         }
         catch (err) {
@@ -610,9 +616,13 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
             continue;
         seen.add(item.infoHash);
         let episode = item.episode;
+        let episodeEnd = item.episodeEnd;
         if (episode === undefined && item.canonicalName) {
             const range = (0, TechnicalWords_js_2.extrairRangeEpisodios)(item.canonicalName);
-            episode = range?.episodeStart && range.episodeStart > 0 ? range.episodeStart : undefined;
+            if (range && range.episodeStart > 0) {
+                episode = range.episodeStart;
+                episodeEnd = range.episodeEnd > 0 ? range.episodeEnd : undefined;
+            }
         }
         if (!item.canonicalName) {
             const tituloBase = escolherTituloNormalizavel(metadata.originalTitle, metadata.displayTitle, postTitle) || postTitle;
@@ -635,6 +645,7 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
             size: item.size,
             language: item.language || idiomaMeta || 'Dual Áudio',
             episode,
+            episodeEnd,
         });
     }
     logger.debug(`Starck decode | post="${postTitle.substring(0, 50)}"` +
@@ -643,7 +654,7 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
         ` | totalExtraidos=${results.length}`);
     return { torrents: results, contagem };
 }
-async function searchStarck(query, type = 'movie', targetSeason, searchQueries, targetYear, imdbId, mediaType) {
+async function searchStarck(query, type = 'movie', targetSeason, searchQueries, targetYear, imdbId, mediaType, targetEpisodio) {
     const startTime = Date.now();
     const allQueries = [...new Set([query, ...(searchQueries || [])])];
     const ncKey = starckNegativeKey(query, {
@@ -688,6 +699,12 @@ async function searchStarck(query, type = 'movie', targetSeason, searchQueries, 
                 for (const magnet of torrents) {
                     if (seenInfoHashes.has(magnet.infoHash))
                         continue;
+                    if (targetEpisodio !== undefined && magnet.episode !== undefined) {
+                        const fim = magnet.episodeEnd ?? magnet.episode;
+                        if (targetEpisodio < magnet.episode || targetEpisodio > fim) {
+                            continue;
+                        }
+                    }
                     seenInfoHashes.add(magnet.infoHash);
                     if (magnet.season === undefined && targetSeason)
                         magnet.season = targetSeason;

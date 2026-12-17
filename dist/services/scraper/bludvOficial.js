@@ -79,18 +79,18 @@ const tempoDefinidoMS = 30 * 60 * 1000;
 class BludvScraper {
     async search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType, targetEpisodio) {
         logger.info(`[BLUDV] search: "${query}" (${type}) imdb=${imdbId ?? '-'} S${targetSeason ?? '-'}E${targetEpisodio ?? '-'} ano=${targetYear ?? '-'} queries=${searchQueries?.length ?? 0}`);
+        let magnetsEContexto = [];
         try {
             let linksDosPosts = [];
             for (let queryPrimaria of searchQueries ?? []) {
                 const valorGuardado = querysParadas.get(queryPrimaria);
                 if (valorGuardado !== undefined && valorGuardado > Date.now()) {
-                    logger.info(`[BLUDV] cache HIT — query pulada`, { query: queryPrimaria });
+                    logger.info(`[BLUDV] QUERY CACHEADA — PULA`, { query: queryPrimaria });
                     continue;
                 }
                 else if (valorGuardado !== undefined) {
                     querysParadas.delete(queryPrimaria);
                 }
-                let queryAntesDeProcurar = linksDosPosts.length;
                 let urlBaseBludv = "https://bludv3.com/?s=";
                 const queryOriginal = queryPrimaria;
                 logger.debug("Que tem nas querys? ", queryOriginal);
@@ -101,6 +101,7 @@ class BludvScraper {
                 const baixarUrlDaPagina = await axios_1.default.get(urlCompleta);
                 let verHtmlPagina = await baixarUrlDaPagina.data;
                 let $ = cheerio.load(baixarUrlDaPagina.data);
+                let achouAlgoNestaQuery = false;
                 $('article').each(function (index, elemento) {
                     let link = $(elemento).find('a').eq(0).attr('href');
                     logger.debug("Ver o link: ", link);
@@ -109,29 +110,36 @@ class BludvScraper {
                     const textoDoLink = $(elemento).text();
                     let imdbPost = $(elemento).find(".bp-imdb a").attr('href');
                     logger.debug("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId);
-                    if (coleçãoDetectada === true && link !== undefined && !linksDosPosts.includes(link)) {
-                        linksDosPosts.push(link);
+                    if (coleçãoDetectada === true && link !== undefined) {
+                        achouAlgoNestaQuery = true;
+                        if (!linksDosPosts.includes(link)) {
+                            linksDosPosts.push(link);
+                        }
                     }
-                    if (imdbId && imdbPost?.includes(imdbId) && link !== undefined && !linksDosPosts.includes(link)) {
-                        linksDosPosts.push(link);
+                    if (imdbId && imdbPost?.includes(imdbId) && link !== undefined) {
+                        achouAlgoNestaQuery = true;
+                        if (!linksDosPosts.includes(link)) {
+                            linksDosPosts.push(link);
+                        }
                     }
                     else if (imdbPost === undefined) {
                         let verSeTem = arrayDasQuerys.some(function (valorQuery) {
                             return Boolean(link?.includes(valorQuery));
                         });
-                        if (verSeTem === true && link !== undefined && !linksDosPosts.includes(link)) {
-                            linksDosPosts.push(link);
+                        if (verSeTem === true && link !== undefined) {
+                            achouAlgoNestaQuery = true;
+                            if (!linksDosPosts.includes(link)) {
+                                linksDosPosts.push(link);
+                            }
                         }
                     }
                 });
                 logger.debug("linkposts: ", linksDosPosts);
-                let queryDepoisDeProcurar = linksDosPosts.length;
-                if (queryDepoisDeProcurar === queryAntesDeProcurar) {
+                if (achouAlgoNestaQuery === false) {
                     querysParadas.set(queryPrimaria, Date.now() + tempoDefinidoMS);
                     logger.info('BLUDV criou cache negativo', { query: queryPrimaria, expiraEm: Date.now() + tempoDefinidoMS });
                 }
             }
-            let magnetsEContexto = [];
             logger.debug("ENTROU NO FOR! ENTROU NO POST!!");
             for (let links of linksDosPosts) {
                 let pegarAxios = await axios_1.default.get(links, { httpsAgent: dnsAgent });
@@ -207,7 +215,7 @@ class BludvScraper {
                 logger.debug('Vai Procurar magnets');
                 let acharLegendas = baixarHTML.data.matchAll(/<div class="bp-dl-cab"[^<]*?LEGENDAD./g);
                 let arrayLegendas = acharLegendas.next().value;
-                logger.debug("tem legenda?", arrayLegendas);
+                logger.debug(`tem legenda? ${arrayLegendas ? 'sim' : 'não'}`);
                 let inicioLegenda;
                 let fimLegenda;
                 if (arrayLegendas === undefined) {
@@ -224,7 +232,7 @@ class BludvScraper {
                 let episodioCorreto;
                 let episodioSalvoAtual;
                 while (true) {
-                    let inicioProtetor = baixarHTML.data.indexOf('magnet" href="', posicao);
+                    let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv3.', posicao);
                     let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
                     if (inicioProtetor === -1 && inicio === -1)
                         break;
@@ -246,7 +254,6 @@ class BludvScraper {
                         episodioSalvoAtual = verificarEpisodioCerto;
                     }
                     const rangeAtivo = verificarEpisodioCerto ?? episodioSalvoAtual;
-                    logger.debug("Ver oque o range eps tá salvando: ", rangeAtivo);
                     if (rangeAtivo === undefined) {
                         episodioCorreto = undefined;
                     }
@@ -266,43 +273,67 @@ class BludvScraper {
                         inicio = acharLinhaProtetor;
                         let fimProtetor = baixarHTML.data.indexOf('"', inicio);
                         let acharProtetor = baixarHTML.data.substring(fimProtetor, inicio);
-                        let esperaONavegadorAbrir = await playwright_1.chromium.launch({ headless: true });
-                        let esperarAbrirAba = await esperaONavegadorAbrir.newPage();
-                        let irParaOLink = await esperarAbrirAba.goto(acharProtetor);
-                        let botãoDoPrimeiroLInk = "a.btn--principal";
-                        let abrirPrimeiroBotao = esperarAbrirAba.locator(botãoDoPrimeiroLInk);
-                        let pegarLink = await abrirPrimeiroBotao.getAttribute('href');
-                        if (pegarLink === null)
-                            throw new Error('Link do primeiro botão não encontrado');
-                        let entrarNoLik = await esperarAbrirAba.goto(pegarLink);
-                        let textoSegundoBotao = "a.uix-cta";
-                        let esperar10segundos = await esperarAbrirAba.waitForTimeout(3000);
-                        let pegarLinkSegundoBotao = undefined;
-                        let tentativas = 100;
-                        while (!pegarLinkSegundoBotao && tentativas > 0) {
-                            let abrirSegundoroBotao = esperarAbrirAba.locator(textoSegundoBotao);
-                            await abrirSegundoroBotao.click({ force: true, noWaitAfter: true });
-                            await esperarAbrirAba.waitForTimeout(4000);
-                            console.log("Texto do botão (depois):", await abrirSegundoroBotao.innerText().catch(() => "Botão sumiu"));
-                            pegarLinkSegundoBotao = await abrirSegundoroBotao.getAttribute('href');
-                            tentativas = tentativas - 1;
+                        let magnetOficial;
+                        let esperaONavegadorAbrir;
+                        try {
+                            esperaONavegadorAbrir = await playwright_1.chromium.launch({
+                                headless: true,
+                                args: ['--headless=new', '--disable-gpu', '--no-sandbox']
+                            });
+                            let esperarAbrirAba = await esperaONavegadorAbrir.newPage();
+                            let irParaOLink = await esperarAbrirAba.goto(acharProtetor);
+                            logger.debug('[BLUDV] pós-goto protetor', {
+                                url: esperarAbrirAba.url(),
+                                titulo: await esperarAbrirAba.title().catch(() => '(sem título)'),
+                            });
+                            let botãoDoPrimeiroLInk = "a.btn--principal";
+                            let abrirPrimeiroBotao = esperarAbrirAba.locator(botãoDoPrimeiroLInk);
+                            let pegarLink = await abrirPrimeiroBotao.getAttribute('href');
+                            if (pegarLink === null)
+                                throw new Error('Link do primeiro botão não encontrado');
+                            let entrarNoLik = await esperarAbrirAba.goto(pegarLink);
+                            let textoSegundoBotao = "a.uix-cta";
+                            let esperar10segundos = await esperarAbrirAba.waitForTimeout(3000);
+                            let pegarLinkSegundoBotao = undefined;
+                            let tentativas = 100;
+                            while (!pegarLinkSegundoBotao && tentativas > 0) {
+                                let abrirSegundoroBotao = esperarAbrirAba.locator(textoSegundoBotao);
+                                await abrirSegundoroBotao.click({ force: true, noWaitAfter: true });
+                                await esperarAbrirAba.waitForTimeout(4000);
+                                pegarLinkSegundoBotao = await abrirSegundoroBotao.getAttribute('href');
+                                tentativas = tentativas - 1;
+                            }
+                            if (!pegarLinkSegundoBotao)
+                                throw new Error('Link do segundo botão não encontrado');
+                            let entrarUltimoLink = await esperarAbrirAba.goto(pegarLinkSegundoBotao);
+                            let textoTerceiroBotao = "a.btn--principal";
+                            let abrirTerceiroBotao = esperarAbrirAba.locator(textoTerceiroBotao);
+                            let novoLink = await abrirTerceiroBotao.getAttribute('href');
+                            if (novoLink === null)
+                                throw new Error('Link do terceiro botão não encontrado');
+                            let entrarNoPenultimoLink = await esperarAbrirAba.goto(novoLink);
+                            let htmlfinal = await esperarAbrirAba.content();
+                            let pegarIniciomagnet = htmlfinal.indexOf("magnet:?xt=");
+                            let pegarFinalMagnet = htmlfinal.indexOf('"', pegarIniciomagnet);
+                            let pegarMagnetFinal = htmlfinal.substring(pegarIniciomagnet, pegarFinalMagnet);
+                            magnetOficial = pegarMagnetFinal;
+                            logger.debug("o que tem lá: ", magnetOficial);
                         }
-                        if (!pegarLinkSegundoBotao)
-                            throw new Error('Link do segundo botão não encontrado');
-                        let entrarUltimoLink = await esperarAbrirAba.goto(pegarLinkSegundoBotao);
-                        let textoTerceiroBotao = "a.btn--principal";
-                        let abrirTerceiroBotao = esperarAbrirAba.locator(textoTerceiroBotao);
-                        let novoLink = await abrirTerceiroBotao.getAttribute('href');
-                        if (novoLink === null)
-                            throw new Error('Link do terceiro botão não encontrado');
-                        let entrarNoPenultimoLink = await esperarAbrirAba.goto(novoLink);
-                        let htmlfinal = await esperarAbrirAba.content();
-                        let pegarIniciomagnet = htmlfinal.indexOf("magnet:?xt=");
-                        let pegarFinalMagnet = htmlfinal.indexOf('"', pegarIniciomagnet);
-                        let pegarMagnetFinal = htmlfinal.substring(pegarIniciomagnet, pegarFinalMagnet);
-                        let magnetOficial = pegarMagnetFinal;
-                        logger.debug("o que tem lá: ", magnetOficial);
-                        await esperaONavegadorAbrir.close();
+                        catch (e) {
+                            logger.error('[BLUDV] erro no fluxo do protetor', {
+                                erro: e instanceof Error ? e.message : String(e),
+                                stack: e instanceof Error ? e.stack : undefined,
+                            });
+                            throw e;
+                        }
+                        finally {
+                            if (esperaONavegadorAbrir) {
+                                await esperaONavegadorAbrir.close().catch(() => { });
+                            }
+                        }
+                        if (!magnetOficial) {
+                            throw new Error('Magnet não extraído do protetor');
+                        }
                         acharMagnet = magnetOficial;
                         inicio = inicioProtetor;
                         fim = fimProtetor;
@@ -358,7 +389,11 @@ class BludvScraper {
             return magnetsEContexto;
         }
         catch (erro) {
-            return [];
+            logger.error('[BLUDV] erro no search', {
+                erro: erro instanceof Error ? erro.message : String(erro),
+                jaAchou: magnetsEContexto.length,
+            });
+            return magnetsEContexto;
         }
         finally {
         }

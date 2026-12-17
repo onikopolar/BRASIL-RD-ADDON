@@ -352,10 +352,10 @@ export function extrairIdioma(idioma: string) {
 
   const pegarFormatos = ["Dual Áudio", "Nacional", 'Legendado', "Dublado",]
 
-  let acharFormato = pegarFormatos.find(function(contem) {
+  let acharFormato = pegarFormatos.find(function (contem) {
     let normalizarArray = normalizarTexto(contem)
-    return  textoNormalizado.includes(normalizarArray)
-    
+    return textoNormalizado.includes(normalizarArray)
+
   })
 
   return acharFormato ?? 'desconhecido'
@@ -532,7 +532,7 @@ export function extrairRangeEpisodios(title: string): EpisodeRange | null {
   }
 
   // Padrão 4a: Episódio N ao M
-  const episodioRangeWords = t.match(/\bepis[oó]dios?\s+(\d{1,3})\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\b/i);
+  const episodioRangeWords = t.match(/\bepis[oó]dios?[\s.-]+(\d{1,3})[\s.-]*(?:ao?|a|ate|à|aos|e)[\s.-]*(\d{1,3})\b/i);
   if (episodioRangeWords) {
     return {
       seasonStart: 0,
@@ -554,7 +554,7 @@ export function extrairRangeEpisodios(title: string): EpisodeRange | null {
   }
 
   // Padrão 4c: Nº e Mº episódio
-  const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*e\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
+const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
   if (ptRangeComOrdinal) {
     return {
       seasonStart: 0,

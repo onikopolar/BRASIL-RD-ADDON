@@ -65,6 +65,7 @@ export class BludvScraper {
         targetEpisodio?: number
     ) {
         logger.info(`[BLUDV] search: "${query}" (${type}) imdb=${imdbId ?? '-'} S${targetSeason ?? '-'}E${targetEpisodio ?? '-'} ano=${targetYear ?? '-'} queries=${searchQueries?.length ?? 0}`);
+        let magnetsEContexto = [];
 
         try {
 
@@ -74,14 +75,12 @@ export class BludvScraper {
 
                 const valorGuardado = querysParadas.get(queryPrimaria)
                 if (valorGuardado !== undefined && valorGuardado > Date.now()) {
-                    logger.info(`[BLUDV] cache HIT — query pulada`, { query: queryPrimaria })
+                    logger.info(`[BLUDV] QUERY CACHEADA — PULA`, { query: queryPrimaria })
                     continue
                 } else if (valorGuardado !== undefined) {
                     querysParadas.delete(queryPrimaria)   // expirou, limpa
                 }
 
-
-                let queryAntesDeProcurar = linksDosPosts.length;
 
                 // AQUI O BICHO VAI PEGAR
                 let urlBaseBludv = "https://bludv3.com/?s="  // url de pesquisa do bludv
@@ -99,10 +98,12 @@ export class BludvScraper {
                 let $ = cheerio.load(baixarUrlDaPagina.data);
 
 
+                let achouAlgoNestaQuery = false
+
                 //. (ponto) = "tem essa classe" espaço = "está dentro de"
                 $('article').each(function (index, elemento) {
                     let link = $(elemento).find('a').eq(0).attr('href');
-                    logger.debug("Ver o link: ",link)
+                    logger.debug("Ver o link: ", link)
 
                     let verCollction = $(elemento).find('a').eq(0).text()
                     let coleçãoDetectada = isCollectionTitle(verCollction, type)
@@ -114,14 +115,20 @@ export class BludvScraper {
                     let imdbPost = $(elemento).find(".bp-imdb a").attr('href')
                     logger.debug("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId)
 
-                    if (coleçãoDetectada === true && link !== undefined && !linksDosPosts.includes(link)) {
-                        linksDosPosts.push(link)
+                    if (coleçãoDetectada === true && link !== undefined) {
+                        achouAlgoNestaQuery = true
+                        if (!linksDosPosts.includes(link)) {
+                            linksDosPosts.push(link)
+                        }
                     }
 
 
                     //  push com !linksDosPosts.includes(link) garante que o mesmo link não entra duas vezes
-                    if (imdbId && imdbPost?.includes(imdbId) && link !== undefined && !linksDosPosts.includes(link)) {
-                        linksDosPosts.push(link)
+                    if (imdbId && imdbPost?.includes(imdbId) && link !== undefined) {
+                        achouAlgoNestaQuery = true
+                        if (!linksDosPosts.includes(link)) {
+                            linksDosPosts.push(link)
+                        }
 
                     } else if (imdbPost === undefined) {
 
@@ -130,17 +137,18 @@ export class BludvScraper {
                             return Boolean(link?.includes(valorQuery));
                         })
 
-                        if (verSeTem === true && link !== undefined && !linksDosPosts.includes(link)) {
-                            linksDosPosts.push(link)
+                        if (verSeTem === true && link !== undefined) {
+                            achouAlgoNestaQuery = true
+                            if (!linksDosPosts.includes(link)) {
+                                linksDosPosts.push(link)
+                            }
                         }
                     }
 
                 });
                 logger.debug("linkposts: ", linksDosPosts)
 
-                let queryDepoisDeProcurar = linksDosPosts.length
-
-                if (queryDepoisDeProcurar === queryAntesDeProcurar) {
+                if (achouAlgoNestaQuery === false) {
                     querysParadas.set(queryPrimaria, Date.now() + tempoDefinidoMS)
                     logger.info('BLUDV criou cache negativo', { query: queryPrimaria, expiraEm: Date.now() + tempoDefinidoMS })
                 }
@@ -150,7 +158,6 @@ export class BludvScraper {
             // axios tem dois parametros. precisamos passar a URL e depois o  objetodo http agent, para podermos usar o dns personalizado.
             // Obs: os https tem que bater, tanto o https do site quando o do agent. (se atendte ao "s")
 
-            let magnetsEContexto = [];
 
             logger.debug("ENTROU NO FOR! ENTROU NO POST!!")
             for (let links of linksDosPosts) {
@@ -228,7 +235,7 @@ export class BludvScraper {
                         continue
                     }
                 }
-                logger.debug("Ver ano post: ",anoPostOriginal)
+                logger.debug("Ver ano post: ", anoPostOriginal)
 
 
                 // verificar o imdb corretamente
@@ -257,7 +264,7 @@ export class BludvScraper {
                 // Acha sessão legendado do post
                 let acharLegendas = baixarHTML.data.matchAll(/<div class="bp-dl-cab"[^<]*?LEGENDAD./g);
                 let arrayLegendas = acharLegendas.next().value
-                logger.debug("tem legenda?", arrayLegendas)
+                logger.debug(`tem legenda? ${arrayLegendas ? 'sim' : 'não'}`)
 
                 let inicioLegenda: number
                 let fimLegenda: number
@@ -280,7 +287,7 @@ export class BludvScraper {
                 while (true) {
                     // "posicao" vai vir com a informação atualizada dizendo a ultima posição salva do magnet, fazendo o loop continuar pegando o proximo magnet
 
-                    let inicioProtetor = baixarHTML.data.indexOf('magnet" href="', posicao);
+                    let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv3.', posicao);
                     let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
 
                     // Guardar pro contexto de episodio.
@@ -316,7 +323,7 @@ export class BludvScraper {
                     }
 
                     const rangeAtivo = verificarEpisodioCerto ?? episodioSalvoAtual
-                    logger.debug("Ver oque o range eps tá salvando: ", rangeAtivo);
+                    // logger.debug("Ver oque o range eps tá salvando: ", rangeAtivo);
 
                     if (rangeAtivo === undefined) {
                         episodioCorreto = undefined
@@ -344,68 +351,94 @@ export class BludvScraper {
                         let fimProtetor = baixarHTML.data.indexOf('"', inicio);
                         let acharProtetor = baixarHTML.data.substring(fimProtetor, inicio)
 
-                        // Pra ele não abrir uma janela na minha caraa gente usa um objeto do playwright
-                        let esperaONavegadorAbrir = await chromium.launch({ headless: true }) // mas se quisermos ver o fluxo é só dar um false
-                        let esperarAbrirAba = await esperaONavegadorAbrir.newPage(); // isso é um método que tem dentro do playwright, abreu uma nova aba
-                        let irParaOLink = await esperarAbrirAba.goto(acharProtetor);  // Ele usa goto para Go to = link (como se a aba do navegador abrisse o link, ainda é a mesma aba)
+                        let magnetOficial: string | undefined
+                        let esperaONavegadorAbrir: Awaited<ReturnType<typeof chromium.launch>> | undefined
 
-                        let botãoDoPrimeiroLInk = "a.btn--principal"
-                        let abrirPrimeiroBotao = esperarAbrirAba.locator(botãoDoPrimeiroLInk) // locator vai achar o botão que tem escrito o txto que puxamos.
-                        let pegarLink = await abrirPrimeiroBotao.getAttribute('href')// achamos o botão, pegamos o link dele.
-                        if (pegarLink === null) throw new Error('Link do primeiro botão não encontrado') // caso de algum erro.
+                        try {
+                            // Pra ele não abrir uma janela na minha caraa gente usa um objeto do playwright
+                            esperaONavegadorAbrir = await chromium.launch({
+                                headless: true,
+                                args: ['--headless=new', '--disable-gpu', '--no-sandbox']
+                            }) // mas se quisermos ver o fluxo é só dar um false
+                            let esperarAbrirAba = await esperaONavegadorAbrir.newPage(); // isso é um método que tem dentro do playwright, abreu uma nova aba
+                            let irParaOLink = await esperarAbrirAba.goto(acharProtetor);  // Ele usa goto para Go to = link (como se a aba do navegador abrisse o link, ainda é a mesma aba)
+                            logger.debug('[BLUDV] pós-goto protetor', {
+                                url: esperarAbrirAba.url(),
+                                titulo: await esperarAbrirAba.title().catch(() => '(sem título)'),
+                            })
 
-                        let entrarNoLik = await esperarAbrirAba.goto(pegarLink); // Entramos naquele link novo que pegamos.
+                            let botãoDoPrimeiroLInk = "a.btn--principal"
+                            let abrirPrimeiroBotao = esperarAbrirAba.locator(botãoDoPrimeiroLInk) // locator vai achar o botão que tem escrito o txto que puxamos.
+                            let pegarLink = await abrirPrimeiroBotao.getAttribute('href')// achamos o botão, pegamos o link dele.
+                            if (pegarLink === null) throw new Error('Link do primeiro botão não encontrado') // caso de algum erro.
 
-                        let textoSegundoBotao = "a.uix-cta" // essa é a classe que o botão usa a. uix-cta. Se mudar em algum momento, nós alteramos aqui.
-                        let esperar10segundos = await esperarAbrirAba.waitForTimeout(3000)
-                        // console.log("Esperar os 10 segundos : ", esperar10segundos)
+                            let entrarNoLik = await esperarAbrirAba.goto(pegarLink); // Entramos naquele link novo que pegamos.
 
-                        let pegarLinkSegundoBotao: any = undefined
-                        let tentativas = 100
+                            let textoSegundoBotao = "a.uix-cta" // essa é a classe que o botão usa a. uix-cta. Se mudar em algum momento, nós alteramos aqui.
+                            let esperar10segundos = await esperarAbrirAba.waitForTimeout(3000)
+                            // console.log("Esperar os 10 segundos : ", esperar10segundos)
 
-                        while (!pegarLinkSegundoBotao && tentativas > 0) {
-                            // console.log(`\n -- INICIANDO TENTATIVA ${101 - tentativas} ---`);
+                            let pegarLinkSegundoBotao: any = undefined
+                            let tentativas = 100
 
-                            let abrirSegundoroBotao = esperarAbrirAba.locator(textoSegundoBotao)
+                            while (!pegarLinkSegundoBotao && tentativas > 0) {
+                                // console.log(`\n -- INICIANDO TENTATIVA ${101 - tentativas} ---`);
 
-                            await abrirSegundoroBotao.click({ force: true, noWaitAfter: true })
+                                let abrirSegundoroBotao = esperarAbrirAba.locator(textoSegundoBotao)
 
-                            // console.log("Esperando 3 segundos...");
-                            await esperarAbrirAba.waitForTimeout(4000);
+                                await abrirSegundoroBotao.click({ force: true, noWaitAfter: true })
 
-                            // LOG 3: Ver o que está escrito no botão DEPOIS da espera
-                            console.log("Texto do botão (depois):", await abrirSegundoroBotao.innerText().catch(() => "Botão sumiu"));
+                                // console.log("Esperando 3 segundos...");
+                                await esperarAbrirAba.waitForTimeout(4000);
 
-                            pegarLinkSegundoBotao = await abrirSegundoroBotao.getAttribute('href')
+                                // LOG 3: Ver o que está escrito no botão DEPOIS da espera
+                                // console.log("Texto do botão (depois):", await abrirSegundoroBotao.innerText().catch(() => "Botão sumiu"));
 
-                            // LOG 4: Ver o link que ele capturou (ou null)
-                            //console.log("Link capturado:", pegarLinkSegundoBotao ? pegarLinkSegundoBotao.substring(0, 40) : "");
+                                pegarLinkSegundoBotao = await abrirSegundoroBotao.getAttribute('href')
 
-                            tentativas = tentativas - 1;
+                                // LOG 4: Ver o link que ele capturou (ou null)
+                                //console.log("Link capturado:", pegarLinkSegundoBotao ? pegarLinkSegundoBotao.substring(0, 40) : "");
+
+                                tentativas = tentativas - 1;
+                            }
+
+                            if (!pegarLinkSegundoBotao) throw new Error('Link do segundo botão não encontrado') // caso de algum erro.
+
+                            let entrarUltimoLink = await esperarAbrirAba.goto(pegarLinkSegundoBotao);
+                            // console.log("Ver o ultimo log: ", entrarUltimoLink);
+
+                            let textoTerceiroBotao = "a.btn--principal" // alto explicativo, ele procura o texto do terceiro botao
+                            let abrirTerceiroBotao = esperarAbrirAba.locator(textoTerceiroBotao);    // método playwright pra abrir o botao com a aba
+                            let novoLink = await abrirTerceiroBotao.getAttribute('href')// achamos o botão, pegamos o link dele.
+                            if (novoLink === null) throw new Error('Link do terceiro botão não encontrado')
+                            let entrarNoPenultimoLink = await esperarAbrirAba.goto(novoLink); // Entramos naquele link novo que pegamos.
+
+
+                            let htmlfinal = await esperarAbrirAba.content(); //aqui nós usamos o playwrigth pra entregar um texto html final que nos vamos pegar a bosta do magnet
+
+                            let pegarIniciomagnet = htmlfinal.indexOf("magnet:?xt=")
+                            let pegarFinalMagnet = htmlfinal.indexOf('"', pegarIniciomagnet)
+                            let pegarMagnetFinal = htmlfinal.substring(pegarIniciomagnet, pegarFinalMagnet);
+
+                            magnetOficial = pegarMagnetFinal
+                            logger.debug("o que tem lá: ", magnetOficial)
+
+
+                        } catch (e) {
+                            logger.error('[BLUDV] erro no fluxo do protetor', {
+                                erro: e instanceof Error ? e.message : String(e),
+                                stack: e instanceof Error ? e.stack : undefined,
+                            })
+                            throw e
+                        } finally {
+                            if (esperaONavegadorAbrir) {
+                                await esperaONavegadorAbrir.close().catch(() => { })
+                            }
                         }
 
-                        if (!pegarLinkSegundoBotao) throw new Error('Link do segundo botão não encontrado') // caso de algum erro.
-
-                        let entrarUltimoLink = await esperarAbrirAba.goto(pegarLinkSegundoBotao);
-                        // console.log("Ver o ultimo log: ", entrarUltimoLink);
-
-                        let textoTerceiroBotao = "a.btn--principal" // alto explicativo, ele procura o texto do terceiro botao
-                        let abrirTerceiroBotao = esperarAbrirAba.locator(textoTerceiroBotao);    // método playwright pra abrir o botao com a aba
-                        let novoLink = await abrirTerceiroBotao.getAttribute('href')// achamos o botão, pegamos o link dele.
-                        if (novoLink === null) throw new Error('Link do terceiro botão não encontrado')
-                        let entrarNoPenultimoLink = await esperarAbrirAba.goto(novoLink); // Entramos naquele link novo que pegamos.
-
-
-                        let htmlfinal = await esperarAbrirAba.content(); //aqui nós usamos o playwrigth pra entregar um texto html final que nos vamos pegar a bosta do magnet
-
-                        let pegarIniciomagnet = htmlfinal.indexOf("magnet:?xt=")
-                        let pegarFinalMagnet = htmlfinal.indexOf('"', pegarIniciomagnet)
-                        let pegarMagnetFinal = htmlfinal.substring(pegarIniciomagnet, pegarFinalMagnet);
-
-                        let magnetOficial = pegarMagnetFinal
-                        logger.debug("o que tem lá: ", magnetOficial)
-
-                        await esperaONavegadorAbrir.close()
+                        if (!magnetOficial) {
+                            throw new Error('Magnet não extraído do protetor')
+                        }
 
                         acharMagnet = magnetOficial  // substitui o acharmagnet LA de fora do if pelo magnet que achamos
                         inicio = inicioProtetor // substituimos o inicio protetor pelo inicio (numero do index of)
@@ -427,6 +460,7 @@ export class BludvScraper {
                     }
 
                     if (inicio < 0) break
+
 
                     const contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio); // aqui ele tá pegando a posição final do ultimo torrent até o inicio do proximo e anotando contexto.
 
@@ -481,7 +515,12 @@ export class BludvScraper {
             return magnetsEContexto
 
         } catch (erro) {
-            return []
+            logger.error('[BLUDV] erro no search', {
+                erro: erro instanceof Error ? erro.message : String(erro),
+                jaAchou: magnetsEContexto.length,
+            })
+            return magnetsEContexto
+
         } finally {
 
         }
@@ -491,8 +530,32 @@ const testarArquivo = new BludvScraper();
 
 // (async () => {
 //     console.log('--- 1ª chamada ---');
-//     await testarArquivo.search('jovens titans', 'series', undefined, 2006, ['jovens titans'], "tt0343314", undefined, undefined);
+//     await testarArquivo.search(
+//         'Game of Thrones',
+//         'series',
+//         1,
+//         2011,
+//         [
+//             'Game of Thrones 1ª temporada',
+//             'A Guerra dos Tronos 1ª temporada'
+//         ],
+//         'tt0944947',
+//         undefined,
+//         undefined
+//     );
 
-//     console.log('--- 2ª chamada (deve pular via cache) ---');
-//     await testarArquivo.search('jovens titans', 'series', undefined, 2006, ['jovens titans'], "tt0343314", undefined, undefined);
+//     console.log('--- 2ª chamada (NÃO deve pular via cache) ---');
+//     await testarArquivo.search(
+//         'Game of Thrones',
+//         'series',
+//         1,
+//         2011,
+//         [
+//             'Game of Thrones 1ª temporada',
+//             'A Guerra dos Tronos 1ª temporada'
+//         ],
+//         'tt0944947',
+//         undefined,
+//         undefined
+//     );
 // })();

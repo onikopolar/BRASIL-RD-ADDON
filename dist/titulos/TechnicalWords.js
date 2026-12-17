@@ -463,7 +463,7 @@ function extrairRangeEpisodios(title) {
             return { seasonStart: season, seasonEnd: season, episodeStart: episode, episodeEnd: episode };
         }
     }
-    const episodioRangeWords = t.match(/\bepis[oó]dios?\s+(\d{1,3})\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\b/i);
+    const episodioRangeWords = t.match(/\bepis[oó]dios?[\s.-]+(\d{1,3})[\s.-]*(?:ao?|a|ate|à|aos|e)[\s.-]*(\d{1,3})\b/i);
     if (episodioRangeWords) {
         return {
             seasonStart: 0,
@@ -481,7 +481,7 @@ function extrairRangeEpisodios(title) {
             episodeEnd: parseInt(episodioRangeHyphen[2]),
         };
     }
-    const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*e\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
+    const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
     if (ptRangeComOrdinal) {
         return {
             seasonStart: 0,

@@ -807,7 +807,12 @@ async function searchHdr(query, type = 'movie', targetSeason, searchQueries, tar
     const startTime = Date.now();
     const qTruncada = truncar(query);
     const queriesParaBusca = searchQueries && searchQueries.length > 0 ? [...searchQueries] : [query];
-    const frasesValidas = queriesParaBusca.map(f => (0, TechnicalWords_js_1.normalizarTexto)(f)).filter(Boolean);
+    const frasesValidas = queriesParaBusca
+        .map(f => (0, TechnicalWords_js_1.normalizarTexto)(f.replace(/\b\d+[ªº°]?\s*temporada\b/gi, '')
+        .replace(/\btemporada\s*\d+\b/gi, '')
+        .replace(/\bseason\s*\d+\b/gi, '')
+        .replace(/\b\d{4}\b/g, '')))
+        .filter(Boolean);
     const ncKey = negativeCacheKey(FONTE, query, {
         type,
         season: targetSeason ?? 0,

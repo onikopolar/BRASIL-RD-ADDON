@@ -1,6 +1,6 @@
 {
   "hdr": true,
   "starck": true,
-  "bludv": true,
+  "bludv": false,
   "wordpress": true
 }

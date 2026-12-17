@@ -16,7 +16,7 @@ import { SimilarityCalculator } from '../../titulos/SimilarityCalculator.js';
 
 const logger = new Logger('StarckScraper');
 
-const STARCK_BASE = 'https://starckfilmes-v32.com';
+const STARCK_BASE = 'https://starckfilmes-v36.com/';
 
 const QUALIDADE_VALIDA_REGEX = /\b(\d{3,4}p|4k|uhd|fhd|full\s*hd|hd)\b/i;
 
@@ -93,9 +93,9 @@ export interface StarckTorrent {
   size?: string;
   season?: number;
   episode?: number;
+  episodeEnd?: number;
   imdbConfirmed?: boolean;
 }
-
 export interface PostMetadata {
   originalTitle?: string;   // "Nome Original:" — pode vir em cirílico, CJK, árabe
   displayTitle?: string;    // <h2 class="post-title"> do .post-description — sempre romanizado/PT
@@ -618,11 +618,13 @@ export function extrairMagnetDoLink(href: string): string | null {
   }
 }
 
-export function extrairEpisodioDoContexto($: any, linkEl: any): number | undefined {
+export function extrairEpisodioDoContexto($: any, linkEl: any): EpisodeRange | null {
   const parentP = $(linkEl).closest('p');
   const parentText = parentP.text().trim() || '';
   const range = extrairRangeEpisodios(parentText);
-  return range?.episodeStart && range.episodeStart > 0 ? range.episodeStart : undefined;
+  if (!range) return null;
+  if (range.episodeStart <= 0 && range.seasonStart <= 0) return null;
+  return range;
 }
 
 function normalizarIdiomaMetadata(lang: string | undefined): string | undefined {
@@ -668,6 +670,7 @@ export async function decodeBase64Magnets(
     language?: string;
     format?: string;
     episode?: number;
+    episodeEnd?: number;
   }> = [];
 
   const todosLinks = $('a[href*="filmedl.com"]').toArray() as any[];
@@ -696,7 +699,7 @@ export async function decodeBase64Magnets(
     const magnet = extrairMagnetDoLink(cls.href);
     if (!magnet) continue;
 
-    const episode = extrairEpisodioDoContexto($, linkEl);
+    const range = extrairEpisodioDoContexto($, linkEl);
     const parentText = $(linkEl).closest('p').text().trim() || '';
 
     rawMagnets.push({
@@ -706,7 +709,8 @@ export async function decodeBase64Magnets(
       size: cls.tamanho || undefined,
       language: cls.idioma || undefined,
       format: cls.formato || undefined,
-      episode,
+      episode: range?.episodeStart && range.episodeStart > 0 ? range.episodeStart : undefined,
+      episodeEnd: range?.episodeEnd && range.episodeEnd > 0 ? range.episodeEnd : undefined,
     });
   }
 
@@ -735,6 +739,7 @@ export async function decodeBase64Magnets(
           language: item.language,
           format: item.format,
           episode: item.episode,
+          episodeEnd: item.episodeEnd,
         };
       } catch (err) {
         logger.warn('Starck decode | falha ao analisar magnet', { error: (err as Error).message });
@@ -752,14 +757,17 @@ export async function decodeBase64Magnets(
     seen.add(item.infoHash);
 
     let episode = item.episode;
+    let episodeEnd = item.episodeEnd;
+
     if (episode === undefined && item.canonicalName) {
       const range = extrairRangeEpisodios(item.canonicalName);
-      episode = range?.episodeStart && range.episodeStart > 0 ? range.episodeStart : undefined;
+      if (range && range.episodeStart > 0) {
+        episode = range.episodeStart;
+        episodeEnd = range.episodeEnd > 0 ? range.episodeEnd : undefined;
+      }
     }
 
     if (!item.canonicalName) {
-      // Nome Original pode ser não-normalizável (cirílico/CJK/árabe) — nesse caso
-      // usa o h2 do post (displayTitle), que é sempre romanizado/PT, ou o link.title.
       const tituloBase = escolherTituloNormalizavel(
         metadata.originalTitle,
         metadata.displayTitle,
@@ -785,6 +793,7 @@ export async function decodeBase64Magnets(
       size: item.size,
       language: item.language || idiomaMeta || 'Dual Áudio',
       episode,
+      episodeEnd,
     });
   }
 
@@ -804,7 +813,8 @@ export async function searchStarck(
   searchQueries?: string[],
   targetYear?: number,
   imdbId?: string,
-  mediaType?: TipoConteudo
+  mediaType?: TipoConteudo,
+  targetEpisodio?: number
 ): Promise<StarckTorrent[]> {
   const startTime = Date.now();
 
@@ -858,6 +868,15 @@ export async function searchStarck(
 
         for (const magnet of torrents) {
           if (seenInfoHashes.has(magnet.infoHash)) continue;
+
+          // Filtro por episódio igual ao BLUDV: se o alvo está fora do range, descarta.
+          if (targetEpisodio !== undefined && magnet.episode !== undefined) {
+            const fim = magnet.episodeEnd ?? magnet.episode;
+            if (targetEpisodio < magnet.episode || targetEpisodio > fim) {
+              continue;
+            }
+          }
+
           seenInfoHashes.add(magnet.infoHash);
 
           if (magnet.season === undefined && targetSeason) magnet.season = targetSeason;
@@ -866,10 +885,6 @@ export async function searchStarck(
           const dnEhColecao = !!dn && isCollectionTitle(dn, mediaType);
           const originalDoDn = dnEhColecao ? dn : undefined;
 
-          // Prioridade: dn de coleção > título de coleção > Nome Original >
-          // título do h2 (displayTitle) > slug. Os três primeiros mantêm o
-          // comportamento original; displayTitle é novo e cobre o caso onde
-          // Nome Original vem em cirílico/CJK/árabe e normaliza pra vazio.
           magnet.originalTitle = escolherTituloNormalizavel(
             originalDoDn,
             originalDoPost,
