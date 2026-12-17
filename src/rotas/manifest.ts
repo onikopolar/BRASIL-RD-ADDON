@@ -9,7 +9,7 @@ export const manifest = {
     version: versaoProjeto,
     
     // Informações básicas
-    name: 'Brasil RD',
+    name: 'BrasilRD',
     description: 'Addon brasileiro com suporte ao Torbox',
     
     // Imagens

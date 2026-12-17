@@ -342,7 +342,7 @@ export class StreamFormatter {
     }
 
     const stream: Stream = {
-      name: `Brasil RD\n${qualidadeReal}`,
+      name: `BrasilRD\n${qualidadeReal}`,
       title: tituloFinal,
       fileIdx,
     };
@@ -383,7 +383,7 @@ export class StreamFormatter {
     );
 
     const stream: Stream = {
-      name: `Brasil RD\n${qualidade}`,
+      name: `BrasilRD\n${qualidade}`,
       title: tituloFinal,
       infoHash: (await analisarMagnet(linkDireto))?.infoHash || undefined,
       fileIdx,
