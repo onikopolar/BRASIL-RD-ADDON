@@ -638,27 +638,27 @@ export async function searchHdrLinks(
       logger.warn('HDR: JSON-LD malformado', { query: q, malformados });
     }
 
-const collectionPage = blocks.find(b => b && b['@type'] === 'CollectionPage');
-if (!collectionPage) {
-  // HDR às vezes devolve a home (WebSite + Organization) em vez de página de busca.
-  // Acontece com queries não-latinas, termos raros, ou quando o WAF mascara a resposta.
-  // Home sem CollectionPage NÃO é falha de fonte — é "0 resultados" disfarçado.
-  const tipos = blocks.map(b => b?.['@type']).filter(Boolean);
-  const ehHome = tipos.length === 2 && tipos.includes('WebSite') && tipos.includes('Organization');
+    const collectionPage = blocks.find(b => b && b['@type'] === 'CollectionPage');
+    if (!collectionPage) {
+      // HDR às vezes devolve a home (WebSite + Organization) em vez de página de busca.
+      // Acontece com queries não-latinas, termos raros, ou quando o WAF mascara a resposta.
+      // Home sem CollectionPage NÃO é falha de fonte — é "0 resultados" disfarçado.
+      const tipos = blocks.map(b => b?.['@type']).filter(Boolean);
+      const ehHome = tipos.length === 2 && tipos.includes('WebSite') && tipos.includes('Organization');
 
-  if (ehHome) {
-    logger.debug(`HDR: query rejeitada (home sem CollectionPage) | "${truncar(query)}"`);
-    return { status: 'empty', items: [] };
-  }
+      if (ehHome) {
+        logger.debug(`HDR: query rejeitada (home sem CollectionPage) | "${truncar(query)}"`);
+        return { status: 'empty', items: [] };
+      }
 
-  // JSON-LD ausente com outros blocos = mudança de layout ou bloqueio real
-  logger.warn('HDR: JSON-LD sem CollectionPage', {
-    query: truncar(query),
-    blocos: tipos.join(','),
-  });
-  breakerRegistrarFalha(FONTE);
-  return { status: 'error', items: [], reason: 'no CollectionPage' };
-}
+      // JSON-LD ausente com outros blocos = mudança de layout ou bloqueio real
+      logger.warn('HDR: JSON-LD sem CollectionPage', {
+        query: truncar(query),
+        blocos: tipos.join(','),
+      });
+      breakerRegistrarFalha(FONTE);
+      return { status: 'error', items: [], reason: 'no CollectionPage' };
+    }
 
     const items = collectionPage.mainEntity?.itemListElement;
     if (!Array.isArray(items) || items.length === 0) {
@@ -968,7 +968,14 @@ export async function searchHdr(
   const qTruncada = truncar(query);
 
   const queriesParaBusca = searchQueries && searchQueries.length > 0 ? [...searchQueries] : [query];
-  const frasesValidas = queriesParaBusca.map(f => normalizarTexto(f)).filter(Boolean);
+  const frasesValidas = queriesParaBusca
+    .map(f => normalizarTexto(
+      f.replace(/\b\d+[ªº°]?\s*temporada\b/gi, '')
+        .replace(/\btemporada\s*\d+\b/gi, '')
+        .replace(/\bseason\s*\d+\b/gi, '')
+        .replace(/\b\d{4}\b/g, '')
+    ))
+    .filter(Boolean);
 
   const ncKey = negativeCacheKey(FONTE, query, {
     type,
@@ -1070,3 +1077,22 @@ export async function searchHdr(
     return [];
   }
 }
+
+// if (require.main === module) {
+//   (async () => {
+//     const resultados = await searchHdr(
+//       'arcane 1ª temporada',
+//       'series',
+//       1,
+//       ['arcane 1ª temporada'],
+//       2021,
+//       'tt11126994',
+//       'series'
+//     );
+//     console.log('--- RESULTADO FINAL ---');
+//     console.log(JSON.stringify(resultados, null, 2));
+//   })().catch(err => {
+//     console.error('ERRO:', err);
+//     process.exit(1);
+//   });
+// }

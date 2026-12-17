@@ -136,7 +136,7 @@ export const INDICADORES_INTERNACIONAL_TORRENTS = [
   'yg', 'KyoGo', 'kyogo', 'english', 'English', 'hindi', 'Hindi',
   'turg', 'Turg', 'TURG', 'fitgirl', 'FitGirl', 'steamrip',
   'g4ris', 'rartv', 'ntb', 'bone', 'BONE', 'ION10', '10bit', 'CM', 'RDNYB', 'DCPRiP',
-  'legedando', 'legedanda', 'legedados', 'legedadas', 
+  'legedando', 'legedanda', 'legedados', 'legedadas',
 ];
 
 // topo do arquivo, perto dos outros exports
@@ -339,6 +339,29 @@ export function extrairAno(texto: string): number[] | undefined {
   return anos.length > 0 ? anos : undefined;
 }
 
+export function extrairTamanhoMagnets(contextoSize: string) {
+  const pegarOSize = /\d+(\.\d+)?\sGB/i;
+
+  const pegarSizeMagnet = contextoSize.match(pegarOSize)?.[0];
+  return pegarSizeMagnet;
+}
+
+export function extrairIdioma(idioma: string) {
+
+  let textoNormalizado = normalizarTexto(idioma)
+
+  const pegarFormatos = ["Dual Áudio", "Nacional", 'Legendado', "Dublado",]
+
+  let acharFormato = pegarFormatos.find(function (contem) {
+    let normalizarArray = normalizarTexto(contem)
+    return textoNormalizado.includes(normalizarArray)
+
+  })
+
+  return acharFormato ?? 'desconhecido'
+}
+
+
 // Extrai o número de "parte" de um título (Part 1, Parte II, Capítulo 3, Vol. 2...).
 // Devolve null quando o título não declara parte.
 export function extrairNumeroParte(titulo: string): number | null {
@@ -509,7 +532,7 @@ export function extrairRangeEpisodios(title: string): EpisodeRange | null {
   }
 
   // Padrão 4a: Episódio N ao M
-  const episodioRangeWords = t.match(/\bepis[oó]dios?\s+(\d{1,3})\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\b/i);
+  const episodioRangeWords = t.match(/\bepis[oó]dios?[\s.-]+(\d{1,3})[\s.-]*(?:ao?|a|ate|à|aos|e)[\s.-]*(\d{1,3})\b/i);
   if (episodioRangeWords) {
     return {
       seasonStart: 0,
@@ -531,7 +554,7 @@ export function extrairRangeEpisodios(title: string): EpisodeRange | null {
   }
 
   // Padrão 4c: Nº e Mº episódio
-  const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*e\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
+const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
   if (ptRangeComOrdinal) {
     return {
       seasonStart: 0,

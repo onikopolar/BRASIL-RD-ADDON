@@ -39,6 +39,7 @@ interface MagnetData {
   imdbTitle?: string;
   matchedImdbTitle?: string;
   matchedLanguage?: 'original' | 'português';
+  imdbEpisodeEnd?: number | null
 }
 
 interface AutoMagnetResult {
@@ -124,14 +125,25 @@ export class AutoMagnetService {
     return dados ? dados.infoHash : null;
   }
 
-  //Escolhe a fonte primária de range: htmlTitle > dn= do magnet > title. Pega o primeiro que dá range útil.
+  //Escolhe a fonte primária de range: preferência por fonte com episódio (mais específica),
+  //depois temporada só (menos específica). Ordem de prioridade: htmlTitle > dn= > title.
   private escolherRangeSource(htmlTitle: string | undefined, dn: string | null, title: string): string | undefined {
     const fontes = [htmlTitle, dn, title];
+
+    // Primeira passada: fonte com episódio
     for (const fonte of fontes) {
       if (!fonte) continue;
       const r = extrairRangeEpisodios(fonte);
-      if (r && (r.seasonStart > 0 || r.episodeStart > 0)) return fonte;
+      if (r && r.episodeStart > 0) return fonte;
     }
+
+    // Segunda passada: fonte com temporada (sem episódio)
+    for (const fonte of fontes) {
+      if (!fonte) continue;
+      const r = extrairRangeEpisodios(fonte);
+      if (r && r.seasonStart > 0) return fonte;
+    }
+
     return htmlTitle || dn || title;
   }
 
@@ -202,7 +214,9 @@ export class AutoMagnetService {
         }
         if (magnetData.imdbEpisode !== undefined && magnetData.imdbEpisode !== null) {
           imdbEpisodeStart = magnetData.imdbEpisode;
-          imdbEpisodeEnd = magnetData.imdbEpisode;
+          imdbEpisodeEnd = magnetData.imdbEpisodeEnd !== undefined && magnetData.imdbEpisodeEnd !== null
+            ? magnetData.imdbEpisodeEnd
+            : magnetData.imdbEpisode;
         }
       }
 
@@ -281,7 +295,6 @@ export class AutoMagnetService {
       if (hashRapido) {
         const existente: any = await getTorrent(hashRapido);
         if (existente) {
-          //Scraper manda seeds=0 quando não sabe — não sobrescreve o valor real que já tá no banco.
           const seedsFinais = this.resolverSeedsFinais(seeds, existente.seeders, 'short-circuit');
           await upsertTorrent(hashRapido, { seeders: seedsFinais, lastSeen: new Date() });
           const result: AutoMagnetResult = { success: true, magnetAdded: false, message: 'Já existe no banco' };
@@ -297,8 +310,6 @@ export class AutoMagnetService {
         return result;
       }
 
-      // Para séries priorizamos o título completo (tem temporada e episódio).
-      // Para filmes, o título original costuma ser mais limpo.
       const titleForValidation = type === 'series'
         ? (torrentTitle?.trim() || originalTitle?.trim() || '')
         : (originalTitle?.trim() || torrentTitle?.trim() || '');
@@ -334,6 +345,7 @@ export class AutoMagnetService {
       // Se não tem range útil, cai no que o request mandou, depois em fallbacks.
       let finalSeason: number | undefined = imdbSeason;
       let finalEpisode: number | null | undefined = imdbEpisode;
+      let finalEpisodeEnd: number | null | undefined = undefined;
       let fonteDecisao = 'request';
 
       if (type === 'series') {
@@ -354,9 +366,12 @@ export class AutoMagnetService {
           fonteDecisao = 'metadata';
         }
 
-        // Episode: range explícito > request (número) > request (null=pack) > fallbacks
+        // Episode: range explícito > request > fallbacks
         if (rangeDoContexto && rangeDoContexto.episodeStart > 0) {
           finalEpisode = rangeDoContexto.episodeStart;
+          finalEpisodeEnd = rangeDoContexto.episodeEnd > rangeDoContexto.episodeStart
+            ? rangeDoContexto.episodeEnd
+            : rangeDoContexto.episodeStart;
           fonteDecisao = 'range_contexto';
         } else if (imdbEpisode === null) {
           finalEpisode = null;
@@ -366,6 +381,7 @@ export class AutoMagnetService {
             fonteDecisao = 'multi_ep_sem_alvo';
           } else if (metadata.episode) {
             finalEpisode = metadata.episode;
+            finalEpisodeEnd = metadata.episode;
             fonteDecisao = 'metadata';
           } else if (ehPack) {
             finalEpisode = null;
@@ -373,7 +389,7 @@ export class AutoMagnetService {
           }
         }
 
-        //Log objetivo da decisão — rastreia de onde veio cada S/E
+        // Log objetivo da decisão — rastreia de onde veio cada S/E
         logger.debug('AUTO_MAGNET_DECISAO', {
           title: effectiveTitle.substring(0, 50),
           htmlTitle: htmlTitle?.substring(0, 40) || '-',
@@ -383,23 +399,22 @@ export class AutoMagnetService {
           reqE: imdbEpisode === null ? 'null' : (imdbEpisode ?? '-'),
           finalS: finalSeason ?? '-',
           finalE: finalEpisode === null ? 'null' : (finalEpisode ?? '-'),
+          finalEEnd: finalEpisodeEnd === null ? 'null' : (finalEpisodeEnd ?? '-'),
           fonte: fonteDecisao,
         });
       }
 
       const language = this.detectLanguage(effectiveTitle);
 
-      // Aqui, antes de salvar, ele pega a qualidade real vinda do titulo torrent nos sites e salva no banco.
-      const qualidadesTotais = qualityDetector.extractAllQualities(torrentTitle)
+      const qualidadesTotais = qualityDetector.extractAllQualities(torrentTitle);
 
-      let qualidadeFinal: string
+      let qualidadeFinal: string;
 
       if (qualidadesTotais[0] !== 'HD') {
-        qualidadeFinal = qualidadesTotais[0]
+        qualidadeFinal = qualidadesTotais[0];
       } else {
-        qualidadeFinal =  'HD'
-      };
-
+        qualidadeFinal = 'HD';
+      }
 
       const magnetData: MagnetData = {
         imdbId,
@@ -413,6 +428,7 @@ export class AutoMagnetService {
         addedAt: new Date().toISOString(),
         imdbSeason: finalSeason,
         imdbEpisode: finalEpisode,
+        imdbEpisodeEnd: finalEpisodeEnd,
         imdbTitle: imdbTitles.originalTitle,
         matchedImdbTitle: titleMatchResult.matchedTitle,
         matchedLanguage: titleMatchResult.matchedLanguage

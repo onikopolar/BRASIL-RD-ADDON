@@ -1,7 +1,7 @@
 {
   "hdr": true,
   "starck": true,
-  "bludv": false,
+  "bludv": true,
   "wordpress": true,
   "betor": true
 }

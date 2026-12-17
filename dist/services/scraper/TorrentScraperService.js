@@ -10,6 +10,7 @@ const logger_js_1 = require("../../utils/logger.js");
 const qualityDetector_js_1 = require("../../lib/qualityDetector.js");
 const ImdbScraperService_js_1 = require("../../catalogo/ImdbScraperService.js");
 const wordpressScraper_js_1 = require("./wordpressScraper.js");
+const bludvOficial_js_1 = require("./bludvOficial.js");
 const starckScraper_js_1 = require("./starckScraper.js");
 const hdrScraper_js_1 = require("./hdrScraper.js");
 const TechnicalWords_js_1 = require("../../titulos/TechnicalWords.js");
@@ -50,8 +51,9 @@ class TorrentScraperService {
         this.qualityDetector = qualityDetector_js_1.QualityDetector.getInstance();
         this.tmdbScraper = tmdbScraper || ImdbScraperService_js_1.ImdbScraperService.getInstance();
         this.wpScraper = new wordpressScraper_js_1.WordPressScraper();
+        this.bludvScraper = new bludvOficial_js_1.BludvScraper();
     }
-    async searchTorrents(query, type = 'movie', targetSeason, targetYear, imdbId, mediaType) {
+    async searchTorrents(query, type = 'movie', targetSeason, targetYear, imdbId, mediaType, targetEpisodio) {
         const startTime = Date.now();
         try {
             const tmdbData = imdbId ? await this.getTmdbData(imdbId, targetSeason) : null;
@@ -62,6 +64,10 @@ class TorrentScraperService {
                 total: searchQueries.length,
             });
             const runs = await Promise.all([
+                this.runScraper('BLUDV', isScraperAtivo('bludv'), async () => {
+                    const raw = await this.bludvScraper.search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType, targetEpisodio);
+                    return dedupBy(raw, r => r.magnet);
+                }),
                 this.runScraper('WP', isScraperAtivo('wordpress'), async () => {
                     const raw = await this.wpScraper.search(query, type, targetSeason, searchQueries, imdbId, mediaType);
                     return dedupBy(raw, r => r.magnet);
@@ -187,6 +193,7 @@ class TorrentScraperService {
             sizeInBytes: params.sizeInBytes ?? 0,
             season: params.season,
             episode: params.episode,
+            episodeEnd: params.episodeEnd,
             lastUpdated: new Date(),
             confidence: params.confidence ?? 0.7,
             originalTitle: params.originalTitle,
@@ -257,8 +264,9 @@ class TorrentScraperService {
         const range = displayName ? (0, TechnicalWords_js_1.extrairRangeEpisodios)(displayName) : null;
         const season = r.season ?? range?.seasonStart ?? undefined;
         const episode = r.episode ?? (range && range.episodeStart > 0 ? range.episodeStart : undefined);
+        const episodeEnd = r.episodeEnd ?? (range && range.episodeEnd > 0 ? range.episodeEnd : undefined);
         const titleFinal = r.canonicalName || r.originalTitle || displayName || 'Starck Torrent';
-        logger.debug(`STARCK_MAP | temDn=${temDn} | canon="${(r.canonicalName || '').substring(0, 40)}" | dn="${(dnDoMagnet || '').substring(0, 40)}" | qualityBotao="${(r.quality || '').substring(0, 20)}" | originalTitle="${(r.originalTitle || '').substring(0, 40)}" | escolhido="${titleFinal.substring(0, 50)}" | qualidadeFinal=${quality}`);
+        logger.debug(`STARCK_MAP | temDn=${temDn} | canon="${(r.canonicalName || '').substring(0, 40)}" | dn="${(dnDoMagnet || '').substring(0, 40)}" | qualityBotao="${(r.quality || '').substring(0, 20)}" | originalTitle="${(r.originalTitle || '').substring(0, 40)}" | escolhido="${titleFinal.substring(0, 50)}" | qualidadeFinal=${quality} | ep=${episode ?? '-'}${episodeEnd && episodeEnd !== episode ? `-${episodeEnd}` : ''}`);
         return this.buildTorrentResult({
             title: titleFinal,
             magnet: r.magnet,
@@ -271,6 +279,7 @@ class TorrentScraperService {
             type,
             season,
             episode,
+            episodeEnd,
             originalTitle: r.originalTitle,
             year: r.year,
             canonicalName: r.canonicalName || dnDoMagnet,

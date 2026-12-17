@@ -84,7 +84,14 @@ class AutoMagnetService {
             if (!fonte)
                 continue;
             const r = (0, TechnicalWords_js_1.extrairRangeEpisodios)(fonte);
-            if (r && (r.seasonStart > 0 || r.episodeStart > 0))
+            if (r && r.episodeStart > 0)
+                return fonte;
+        }
+        for (const fonte of fontes) {
+            if (!fonte)
+                continue;
+            const r = (0, TechnicalWords_js_1.extrairRangeEpisodios)(fonte);
+            if (r && r.seasonStart > 0)
                 return fonte;
         }
         return htmlTitle || dn || title;
@@ -134,7 +141,9 @@ class AutoMagnetService {
                 }
                 if (magnetData.imdbEpisode !== undefined && magnetData.imdbEpisode !== null) {
                     imdbEpisodeStart = magnetData.imdbEpisode;
-                    imdbEpisodeEnd = magnetData.imdbEpisode;
+                    imdbEpisodeEnd = magnetData.imdbEpisodeEnd !== undefined && magnetData.imdbEpisodeEnd !== null
+                        ? magnetData.imdbEpisodeEnd
+                        : magnetData.imdbEpisode;
                 }
             }
             logger.info('Salvando torrent no banco', {
@@ -224,6 +233,7 @@ class AutoMagnetService {
             const category = type === 'series' ? 'serie' : 'filme';
             let finalSeason = imdbSeason;
             let finalEpisode = imdbEpisode;
+            let finalEpisodeEnd = undefined;
             let fonteDecisao = 'request';
             if (type === 'series') {
                 const { range: rangeDoContexto, fonte: rangeFonte } = this.calcularRangeDoContexto(htmlTitle, parsedMagnet?.nome ?? null, effectiveTitle);
@@ -240,6 +250,9 @@ class AutoMagnetService {
                 }
                 if (rangeDoContexto && rangeDoContexto.episodeStart > 0) {
                     finalEpisode = rangeDoContexto.episodeStart;
+                    finalEpisodeEnd = rangeDoContexto.episodeEnd > rangeDoContexto.episodeStart
+                        ? rangeDoContexto.episodeEnd
+                        : rangeDoContexto.episodeStart;
                     fonteDecisao = 'range_contexto';
                 }
                 else if (imdbEpisode === null) {
@@ -252,6 +265,7 @@ class AutoMagnetService {
                     }
                     else if (metadata.episode) {
                         finalEpisode = metadata.episode;
+                        finalEpisodeEnd = metadata.episode;
                         fonteDecisao = 'metadata';
                     }
                     else if (ehPack) {
@@ -268,6 +282,7 @@ class AutoMagnetService {
                     reqE: imdbEpisode === null ? 'null' : (imdbEpisode ?? '-'),
                     finalS: finalSeason ?? '-',
                     finalE: finalEpisode === null ? 'null' : (finalEpisode ?? '-'),
+                    finalEEnd: finalEpisodeEnd === null ? 'null' : (finalEpisodeEnd ?? '-'),
                     fonte: fonteDecisao,
                 });
             }
@@ -280,7 +295,6 @@ class AutoMagnetService {
             else {
                 qualidadeFinal = 'HD';
             }
-            ;
             const magnetData = {
                 imdbId,
                 title: effectiveTitle,
@@ -293,6 +307,7 @@ class AutoMagnetService {
                 addedAt: new Date().toISOString(),
                 imdbSeason: finalSeason,
                 imdbEpisode: finalEpisode,
+                imdbEpisodeEnd: finalEpisodeEnd,
                 imdbTitle: imdbTitles.originalTitle,
                 matchedImdbTitle: titleMatchResult.matchedTitle,
                 matchedLanguage: titleMatchResult.matchedLanguage
