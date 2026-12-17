@@ -1,9 +1,12 @@
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import dns from 'dns';
-import https from 'https';
-import tls from 'tls';
 import { Logger } from '../../utils/logger.js';
+import {
+  DnsAgent,
+  getAxiosNetworkConfig,
+  getCustomLookup,
+  getHttpsAgent,
+} from '../../utils/proxyAgent.js';
 import { TorrentResult } from './torrentTypes.js';
 import { QualityDetector } from '../../lib/qualityDetector.js';
 import { analisarMagnet } from '../../magnet/magnetHelper.js';
@@ -29,7 +32,7 @@ export const logger = new Logger('WordPressScraper');
 // Marcador de posição única por elemento. Sem ele, dois <strong> idênticos teriam a mesma string em indexOf.
 const LYRA_MARK = 'data-lyra-h';
 
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+// Proxy/DNS gerenciado centralmente por src/utils/proxyAgent.ts
 
 // Helpers
 export function limparEspacos(texto: string): string {
@@ -109,34 +112,13 @@ export function wpNegativeStats() {
   };
 }
 
-// DNS bypass
-export class DnsAgent extends https.Agent {
-  createConnection(options: any, cb: any): any {
-    const hostname = options.hostname || options.host || '';
-    (dns as any).resolve4(hostname, (err: any, addresses: string[]) => {
-      if (err) return cb(err);
-      const sock = tls.connect({
-        host: addresses[0],
-        port: options.port || 443,
-        servername: hostname,
-        rejectUnauthorized: false,
-      }, () => cb(null, sock));
-      sock.on('error', cb);
-    });
-    return undefined as any;
-  }
-}
-
-export const dnsAgent = new DnsAgent({ keepAlive: true });
+// Proxy / DNS bypass (re-exportado para compatibilidade com hdrScraper e starckScraper)
+export { DnsAgent };
+export const dnsAgent = getHttpsAgent();
 export const agenteHttps = dnsAgent;
 
 export function criarLookup() {
-  return (hostname: string, _opts: any, cb: any) => {
-    dns.resolve4(hostname, (err, addresses) => {
-      if (err) return cb(err);
-      cb(null, addresses[0], 4);
-    });
-  };
+  return getCustomLookup();
 }
 export const lookupCustomizado = criarLookup();
 
@@ -159,8 +141,7 @@ export const WP_SITES: WordPressSite[] = [
 
 export const jsonAxiosConfig = {
   timeout: 15000,
-  httpsAgent: dnsAgent,
-  lookup: lookupCustomizado,
+  ...getAxiosNetworkConfig(),
   headers: {
     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
     'Accept': 'application/json',

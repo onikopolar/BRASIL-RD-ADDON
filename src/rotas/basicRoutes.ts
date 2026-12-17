@@ -1,5 +1,7 @@
+import axios from 'axios';
 import { CacheService } from '../debrid/CacheService.js';
 import { Logger } from '../utils/logger.js';
+import { getAxiosNetworkConfig, isProxyEnabled } from '../utils/proxyAgent.js';
 
 const logger = new Logger('Routes');
 const cacheService = new CacheService();
@@ -14,7 +16,7 @@ export const setupBasicRoutes = (app: any, manifest: any) => {
         res.setHeader('Cache-Control', 'max-age=60, public');
         res.json({ 
             status: 'ok', 
-            service: 'Brasil RD Addon', 
+            service: 'BrasilRD Addon', 
             mode: 'torrentio-like-dev',
             version: manifest.version,
             features: {
@@ -22,7 +24,8 @@ export const setupBasicRoutes = (app: any, manifest: any) => {
                 lazyStreams: true,
                 torbox: true,
                 optimizations: true,
-                webAuth: true
+                webAuth: true,
+                proxy: isProxyEnabled()
             }
         });
     });
@@ -93,9 +96,20 @@ export const setupBasicRoutes = (app: any, manifest: any) => {
                 endpoint: 'https://api.torbox.app/v1/api/user/me',
             });
             
-            const tbResponse = await fetch('https://api.torbox.app/v1/api/user/me', {
-                headers: { 'Authorization': `Bearer ${apiKey}` }
+            const tbAxiosResp = await axios.get('https://api.torbox.app/v1/api/user/me', {
+                ...getAxiosNetworkConfig(),
+                headers: { 'Authorization': `Bearer ${apiKey}` },
+                timeout: 15000,
+                validateStatus: () => true
             });
+            const tbResponse = {
+                status: tbAxiosResp.status,
+                ok: tbAxiosResp.status >= 200 && tbAxiosResp.status < 300,
+                statusText: tbAxiosResp.statusText,
+                text: async () => typeof tbAxiosResp.data === 'string'
+                    ? tbAxiosResp.data
+                    : JSON.stringify(tbAxiosResp.data || '')
+            };
             
             authLogger.info(' Resposta do Torbox recebida', {
                 requestId: req._ultraDebugId,
@@ -179,7 +193,7 @@ export const setupBasicRoutes = (app: any, manifest: any) => {
     app.get('/api/info', (req: any, res: any) => {
         logger.debug('Info API solicitada', { ip: req.ip });
         res.json({
-            name: 'Brasil RD API',
+            name: 'BrasilRD API',
             version: '2.1.0',
             purpose: 'Autenticação Web para Stremio Web',
             endpoints: {

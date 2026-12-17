@@ -3,6 +3,9 @@ import { analisarMagnet, gerarUrlResolve } from '../magnet/magnetHelper.js';
 import { QualityDetector } from '../lib/qualityDetector.js';
 import { Logger } from '../utils/logger.js';
 
+const VIDEO_EXT_REGEX = /\.(mkv|mp4|avi|mov|wmv|flv|webm|m4v|mpg|mpeg|m2ts|ts)$/i;
+const RELEASE_GROUP_SUFFIX_REGEX = /(-[A-Za-z0-9]{2,20})$/;
+
 export class StreamFormatter {
   private readonly logger: Logger;
   private readonly qualityDetector: QualityDetector;
@@ -54,20 +57,32 @@ export class StreamFormatter {
     return match ? match[1] : undefined;
   }
 
+  //  NORMALIZAÇÃO DE QUALIDADE (compatível com AIOStreams RESOLUTIONS)
+
+  private normalizarQualidade(qualidade: string): string {
+    const q = (qualidade || '').trim();
+    const lower = q.toLowerCase();
+    if (!q || lower === 'desconhecido' || lower === 'unknown') return 'HD';
+    if (lower === '4k' || lower === 'uhd' || lower === '2160p' || lower === '2160') return '2160p';
+    if (lower === '2k' || lower === '1440p' || lower === '1440') return '1440p';
+    if (lower === 'fhd' || lower === 'full hd' || lower === 'fullhd' || lower === '1080p' || lower === '1080') return '1080p';
+    if (lower === '720p' || lower === '720') return '720p';
+    if (lower === 'sd' || lower === '480p' || lower === '480') return '480p';
+    if (lower === '360p' || lower === '360') return '360p';
+    return q;
+  }
+
   //  FORMATAÇÃO DE IDIOMA
 
   private formatarIdioma(idioma: string): string {
-    // Fallback direto para PT-BR em casos vazios/nulos
     if (!idioma || typeof idioma !== 'string') return 'PT-BR';
 
-    // Normaliza: minúsculas, sem acento, trim
     const normalizado = idioma
       .toLowerCase()
       .normalize('NFD')
       .replace(/[\u0300-\u036f]/g, '')
       .trim();
 
-    // Rejeita valores suspeitos que vêm de registros antigos do banco
     const invalidos = ['desconhecido', 'unknown', 'undefined', 'null', 'n/a', 'na', ''];
     if (invalidos.includes(normalizado)) return 'PT-BR';
 
@@ -107,38 +122,109 @@ export class StreamFormatter {
       'french': 'FR',
     };
 
-    // Match exato
     if (mapa[normalizado]) return mapa[normalizado];
 
-    // Match por palavra inteira (evita 'portugues' → 'es' via includes)
     for (const [chave, valor] of Object.entries(mapa)) {
       const escaped = chave.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&');
       const regex = new RegExp(`(^|\\s)${escaped}(\\s|$)`);
       if (regex.test(normalizado)) return valor;
     }
 
-    // Fallback final: nunca devolve texto cru ao usuário
     return 'PT-BR';
   }
 
-  //  FORMATAÇÃO DE TAMANHO
-  //
-  // FIX 9: scrapers entregam size como string ("7 GB"), mas o DB (Postgres BIGINT)
-  // devolve como number (bytes). Sem isso, streams do DB saíam "💾 10522669875".
-  // A função aceita os dois formatos e sempre devolve string legível.
+  /**
+   * Converte o idioma normalizado em bandeiras reconhecidas nativamente pelo
+   * AIOStreams (`convertFlagToLanguage`), sem usar o emoji 🌐 (que o AIOStreams
+   * interpreta como prefixo de indexer).
+   */
+  private formatarBandeirasIdioma(idiomaNormalizado: string): string {
+    switch (idiomaNormalizado) {
+      case 'Dual':
+        return '🇧🇷 / 🇬🇧';
+      case 'Multi':
+        return '🇧🇷 Multi';
+      case 'EN':
+      case 'Leg':
+        return '🇬🇧';
+      case 'ES':
+        return '🇪🇸';
+      case 'FR':
+        return '🇫🇷';
+      case 'PT-BR':
+      default:
+        return '🇧🇷';
+    }
+  }
 
-  private formatarTamanho(size: string | number | undefined | null): string | null {
+  //  FORMATAÇÃO E CONVERSÃO DE TAMANHO (suporta vírgula decimal PT-BR e BIGINT)
+
+  private tamanhoParaBytes(
+    size: string | number | undefined | null,
+    sizeInBytesFallback?: number
+  ): number | undefined {
+    if (size !== undefined && size !== null && size !== '') {
+      if (typeof size === 'number') {
+        if (Number.isFinite(size) && size > 0) return Math.round(size);
+      } else if (typeof size === 'string') {
+        const limpo = size.trim();
+        if (!/^(n\/a|na|desconhecido|unknown|tamanho)/i.test(limpo)) {
+          const match = limpo.match(/(\d+(?:[.,]\d+)?)\s*(TB|TiB|GB|GiB|G|MB|MiB|M|KB|KiB|K|B)\b/i);
+          if (match) {
+            const valor = parseFloat(match[1].replace(',', '.'));
+            const unidade = match[2].toUpperCase();
+            if (Number.isFinite(valor) && valor > 0) {
+              if (unidade === 'TB' || unidade === 'TIB') return Math.round(valor * 1024 ** 4);
+              if (unidade === 'GB' || unidade === 'GIB' || unidade === 'G') return Math.round(valor * 1024 ** 3);
+              if (unidade === 'MB' || unidade === 'MIB' || unidade === 'M') return Math.round(valor * 1024 ** 2);
+              if (unidade === 'KB' || unidade === 'KIB' || unidade === 'K') return Math.round(valor * 1024);
+              return Math.round(valor);
+            }
+          }
+          const num = Number(limpo);
+          if (Number.isFinite(num) && num > 0) return Math.round(num);
+        }
+      }
+    }
+
+    // Só usa sizeInBytes se for positivo e o campo size não estiver explicitamente vazio/N/A
+    if (
+      typeof sizeInBytesFallback === 'number' &&
+      Number.isFinite(sizeInBytesFallback) &&
+      sizeInBytesFallback > 0 &&
+      typeof size === 'string' &&
+      !/^(n\/a|na|tamanho)/i.test(size.trim())
+    ) {
+      return Math.round(sizeInBytesFallback);
+    }
+
+    return undefined;
+  }
+
+  private formatarTamanho(
+    size: string | number | undefined | null,
+    sizeBytes?: number
+  ): string | null {
+    if (typeof sizeBytes === 'number' && Number.isFinite(sizeBytes) && sizeBytes > 0) {
+      return this.bytesParaHumano(sizeBytes);
+    }
+
     if (size === undefined || size === null || size === '') return null;
 
-    // String com unidade ("7 GB", "826 MB") → usa direto
     if (typeof size === 'string') {
-      if (/\d+\s*(GB|MB|KB)/i.test(size)) return size;
-      const num = Number(size);
+      const limpo = size.trim();
+      const match = limpo.match(/(\d+(?:[.,]\d+)?)\s*(TB|GB|MB|KB)\b/i);
+      if (match) {
+        const valor = parseFloat(match[1].replace(',', '.'));
+        if (Number.isFinite(valor) && valor > 0) {
+          return `${valor.toFixed(2)} ${match[2].toUpperCase()}`;
+        }
+      }
+      const num = Number(limpo);
       if (!Number.isFinite(num) || num <= 0) return null;
       return this.bytesParaHumano(num);
     }
 
-    // Number puro (bytes do DB) → formata
     if (typeof size === 'number' && size > 0) {
       return this.bytesParaHumano(size);
     }
@@ -147,57 +233,144 @@ export class StreamFormatter {
   }
 
   private bytesParaHumano(bytes: number): string {
+    if (bytes >= 1024 ** 4) return `${(bytes / 1024 ** 4).toFixed(2)} TB`;
     if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(2)} GB`;
     if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(2)} MB`;
     if (bytes >= 1024) return `${(bytes / 1024).toFixed(2)} KB`;
     return `${bytes} B`;
   }
 
-  //  MONTAGEM DE TÍTULO
+  //  NORMALIZAÇÃO DO NOME DE RELEASE PARA PARSING NO AIOSTREAMS
+
+  private inserirTokenAntesDoGrupo(nome: string, token: string): string {
+    let base = nome.trim();
+    let ext = '';
+    const extMatch = base.match(VIDEO_EXT_REGEX);
+    if (extMatch) {
+      ext = extMatch[0];
+      base = base.slice(0, -ext.length);
+    }
+
+    let grupo = '';
+    const grupoMatch = base.match(RELEASE_GROUP_SUFFIX_REGEX);
+    if (grupoMatch) {
+      grupo = grupoMatch[1];
+      base = base.slice(0, -grupo.length).trimEnd();
+    }
+
+    const separador = /\./.test(base) && !/\s/.test(base) ? '.' : ' ';
+    const tokenNormalizado = separador === '.' ? token.replace(/\s+/g, '.') : token;
+    return `${base}${separador}${tokenNormalizado}${grupo}${ext}`;
+  }
+
+  private prepararNomeRelease(
+    tituloFonte: string,
+    qualidade: string,
+    idiomaNormalizado: string
+  ): string {
+    let nome = (tituloFonte || 'Video').replace(/\s+/g, ' ').trim();
+
+    // Remove acento de "Dual Áudio" para que a regex ASCII do AIOStreams (dual[ .-_]?audio) dê match
+    nome = nome.replace(/\bdual[\s._-]*[áa]udio\b/gi, 'Dual Audio');
+
+    // Se o idioma detectado é Dual, garante token "Dual Audio" reconhecido pelo AIOStreams
+    if (idiomaNormalizado === 'Dual') {
+      if (!/\bdual[\s._-]*(audio|lang(uage)?|flac|ac3|aac2?)\b/i.test(nome)) {
+        if (/\bdual\b/i.test(nome)) {
+          nome = nome.replace(/\bdual\b/i, 'Dual Audio');
+        } else {
+          nome = this.inserirTokenAntesDoGrupo(nome, 'Dual Audio');
+        }
+      }
+    } else if (idiomaNormalizado === 'Multi' && !/\bmulti\b/i.test(nome)) {
+      nome = this.inserirTokenAntesDoGrupo(nome, 'Multi');
+    }
+
+    // Garante resolução explícita no filename quando o release não traz uma
+    const resolucaoExplicita = /^(2160p|1440p|1080p|720p|576p|480p|360p)$/i.test(qualidade);
+    if (resolucaoExplicita) {
+      const jaTemResolucao =
+        qualidade === '2160p'
+          ? /\b(2160p?|4k|uhd)\b/i.test(nome)
+          : new RegExp(`\\b${qualidade}\\b`, 'i').test(nome);
+      if (!jaTemResolucao) {
+        nome = this.inserirTokenAntesDoGrupo(nome, qualidade);
+      }
+    }
+
+    return nome;
+  }
+
+  //  MONTAGEM DA DESCRIÇÃO (padrão compatível com AIOStreams StreamParser)
 
   private formatTitleCorreto(
-    torrentTitle: string,
+    releaseDisplay: string,
     seeds: number,
-    size: string | number | undefined,
-    language: string,
+    sizeFormatado: string | null,
+    idiomaNormalizado: string,
     provider: string
   ): string {
-    const linhas: string[] = [torrentTitle.trim()];
+    const linhas: string[] = [releaseDisplay.trim()];
 
-    const linhaInfos: string[] = [`🔗 ${seeds}`];
-
-    // FIX 9: formata defensivamente — string crua, number (bytes) ou lixo viram texto legível
-    const sizeFormatado = this.formatarTamanho(size);
+    const linhaInfos: string[] = [];
+    if (seeds > 0) linhaInfos.push(`👤 ${seeds}`);
     if (sizeFormatado) linhaInfos.push(`💾 ${sizeFormatado}`);
-
     if (provider) linhaInfos.push(`⚙️ ${provider}`);
-    linhas.push(linhaInfos.join(' '));
 
-    linhas.push(`🌐 ${this.formatarIdioma(language)}`);
+    if (linhaInfos.length > 0) {
+      linhas.push(linhaInfos.join(' '));
+    }
+
+    linhas.push(this.formatarBandeirasIdioma(idiomaNormalizado));
 
     return linhas.join('\n');
   }
 
-  private sanitizarNomeArquivo(nomeArquivo: string): string {
-    return nomeArquivo
+  private sanitizarNomeArquivo(nomeArquivo: string, garantirExtensao = false): string {
+    const limpo = nomeArquivo
       .replace(/[<>:"/\\|?*]/g, '_')
-      .substring(0, 255);
+      .trim()
+      .substring(0, garantirExtensao ? 250 : 255);
+
+    if (garantirExtensao && !VIDEO_EXT_REGEX.test(limpo)) {
+      return `${limpo}.mkv`;
+    }
+    return limpo;
   }
 
   private montarBehaviorHints(
     tipo: 'movie' | 'series' | undefined,
     qualidade: string,
-    tituloFinal: string,
+    releaseFilename: string,
+    meta: {
+      videoSize?: number;
+      seeders?: number;
+      indexer?: string;
+    },
     extras?: any
   ): any {
-    return {
+    const hints: any = {
       notWebReady: false,
-      bingeGroup: `br-${tipo || 'movie'}-${qualidade}`,
-      filename: this.sanitizarNomeArquivo(tituloFinal.split('\n')[0]),
+      bingeGroup: `brasilrd-${tipo || 'movie'}-${qualidade}`,
+      filename: this.sanitizarNomeArquivo(releaseFilename, true),
       streamQuality: qualidade,
       preferredAudioLanguage: 'por',
+      service: 'torbox',
+      cached: false,
       ...extras,
     };
+
+    if (meta.videoSize && meta.videoSize > 0) {
+      hints.videoSize = meta.videoSize;
+    }
+    if (meta.seeders !== undefined && meta.seeders > 0) {
+      hints.seeders = Math.round(meta.seeders);
+    }
+    if (meta.indexer && meta.indexer.trim().length > 0) {
+      hints.indexer = meta.indexer.trim();
+    }
+
+    return hints;
   }
 
   //  CRIAÇÃO DE STREAMS
@@ -220,26 +393,17 @@ export class StreamFormatter {
       : null;
 
     // Prioridade do título fonte: canonicalName do scraper (Catalog) > dn= do magnet (DB) > title do banco.
-    let tituloFonte = torrent.canonicalName || dadosMagnet?.nome || torrent.title;
-
-    if (torrent.htmlTitle && torrent.htmlTitle.trim().length > 0) {
-      const htmlClean = torrent.htmlTitle.trim();
-      if (!tituloFonte.includes(htmlClean)) {
-        const maxHtmlLen = 80;
-        const htmlExcerpt = htmlClean.length > maxHtmlLen
-          ? htmlClean.substring(0, maxHtmlLen) + '...'
-          : htmlClean;
-        tituloFonte = `${tituloFonte} (${htmlExcerpt})`;
-      }
-    }
+    // Não concatenamos htmlTitle aqui porque títulos de posts BR costumam listar múltiplas resoluções
+    // (ex: "720p | 1080p | 2160p 4K"), o que confunde o parser de filename do AIOStreams.
+    const tituloFonte = (torrent.canonicalName || dadosMagnet?.nome || torrent.title || 'Video').trim();
 
     const qualidades = this.determinarQualidades(torrent, tituloFonte);
     const fileIdxParaStream = fileIdx ?? 0;
 
     // Metadados comuns extraídos uma única vez.
-    // FIX 9: tamanho pode chegar como string (scraper) OU number (BIGINT do DB).
-    const seeds = torrent.seeders || 0;
+    const seeds = Number(torrent.seeders) > 0 ? Math.round(Number(torrent.seeders)) : 0;
     const tamanho: string | number | undefined = torrent.size;
+    const tamanhoBytes = this.tamanhoParaBytes(tamanho, torrent.sizeInBytes);
     const idiomaBruto = torrent.language || 'PT-BR';
 
     const streams: Stream[] = [];
@@ -255,7 +419,9 @@ export class StreamFormatter {
           fileIdx: fileIdxParaStream,
           seeds,
           tamanho,
+          tamanhoBytes,
           idiomaBruto,
+          provider: torrent.provider || 'Torbox',
         })
         : await this.criarStreamLazy({
           tituloFonte,
@@ -271,6 +437,7 @@ export class StreamFormatter {
           imdbId,
           seeds,
           tamanho,
+          tamanhoBytes,
           idiomaBruto,
           requestId: request.id,
           dadosMagnet,
@@ -283,10 +450,10 @@ export class StreamFormatter {
 
   private determinarQualidades(torrent: any, tituloFonte: string): string[] {
     if (torrent.quality && torrent.quality !== 'HD' && torrent.quality !== 'Desconhecido') {
-      return [torrent.quality];
+      return [this.normalizarQualidade(torrent.quality)];
     }
     const todas = this.qualityDetector.extractAllQualities(tituloFonte);
-    return todas.length > 0 ? todas : ['HD'];
+    return todas.length > 0 ? todas.map(q => this.normalizarQualidade(q)) : ['HD'];
   }
 
   // ── Criação do stream (caminho lazy) ────────────────────────────
@@ -305,6 +472,7 @@ export class StreamFormatter {
     imdbId?: string;
     seeds: number;
     tamanho?: string | number;
+    tamanhoBytes?: number;
     idiomaBruto: string;
     requestId: string;
     dadosMagnet?: { nome: string | null; infoHash: string } | null;
@@ -312,23 +480,26 @@ export class StreamFormatter {
     const {
       tituloFonte, magnet, apiKey, provider, qualidade,
       tipo, temporada, episodio, fileIdx, titles, imdbId,
-      seeds, tamanho, idiomaBruto, requestId, dadosMagnet,
+      seeds, tamanho, tamanhoBytes, idiomaBruto, requestId, dadosMagnet,
     } = params;
 
-    // R9: reusa o parse que veio de cima; só parseia de novo se não tiver sido passado.
     const dados = dadosMagnet ?? await analisarMagnet(magnet).catch(() => null);
     const magnetHash = dados?.infoHash;
 
-    const qualidadeReal = this.determinarQualidadeReal(qualidade, dados?.nome);
+    const qualidadeReal = this.normalizarQualidade(
+      this.determinarQualidadeReal(qualidade, dados?.nome)
+    );
+    const idiomaNormalizado = this.formatarIdioma(idiomaBruto);
+    const releaseName = this.prepararNomeRelease(tituloFonte, qualidadeReal, idiomaNormalizado);
+    const sizeFormatado = this.formatarTamanho(tamanho, tamanhoBytes);
 
-    const tituloComQualidade = this.atualizarQualidadeNoTitulo(tituloFonte, qualidadeReal);
     const tituloFinal = this.formatTitleCorreto(
-      tituloComQualidade, seeds, tamanho, idiomaBruto, provider
+      releaseName, seeds, sizeFormatado, idiomaNormalizado, provider
     );
 
     let resolveUrl = '';
     try {
-      const filename = this.sanitizarNomeArquivo(tituloFinal.split('\n')[0] + '.mkv');
+      const filename = this.sanitizarNomeArquivo(releaseName, true);
       resolveUrl = await gerarUrlResolve(
         magnet, apiKey, filename, fileIdx,
         tipo, temporada, episodio, qualidadeReal,
@@ -342,7 +513,8 @@ export class StreamFormatter {
     }
 
     const stream: Stream = {
-      name: `Brasil RD\n${qualidadeReal}`,
+      name: `BrasilRD\n${qualidadeReal}`,
+      description: tituloFinal,
       title: tituloFinal,
       fileIdx,
     };
@@ -351,8 +523,15 @@ export class StreamFormatter {
     else stream.infoHash = magnetHash || undefined;
 
     stream.behaviorHints = this.montarBehaviorHints(
-      tipo, qualidadeReal, tituloFinal,
-      { bingeGroup: `br-${requestId}-${qualidadeReal}` }
+      tipo,
+      qualidadeReal,
+      releaseName,
+      {
+        videoSize: tamanhoBytes,
+        seeders: seeds,
+        indexer: provider,
+      },
+      { bingeGroup: `brasilrd-${requestId}-${qualidadeReal}` }
     );
 
     return stream;
@@ -370,27 +549,44 @@ export class StreamFormatter {
     fileIdx: number;
     seeds: number;
     tamanho?: string | number;
+    tamanhoBytes?: number;
     idiomaBruto: string;
+    provider: string;
   }): Promise<Stream> {
     const {
       tituloFonte, linkDireto, qualidade,
-      tipo, temporada, episodio, fileIdx,
-      seeds, tamanho, idiomaBruto,
+      tipo, fileIdx, seeds, tamanho, tamanhoBytes, idiomaBruto, provider,
     } = params;
 
+    const qualidadeReal = this.normalizarQualidade(qualidade);
+    const idiomaNormalizado = this.formatarIdioma(idiomaBruto);
+    const releaseName = this.prepararNomeRelease(tituloFonte, qualidadeReal, idiomaNormalizado);
+    const sizeFormatado = this.formatarTamanho(tamanho, tamanhoBytes);
+
     const tituloFinal = this.formatTitleCorreto(
-      tituloFonte, seeds, tamanho, idiomaBruto, 'Torbox'
+      releaseName, seeds, sizeFormatado, idiomaNormalizado, provider
     );
 
     const stream: Stream = {
-      name: `Brasil RD\n${qualidade}`,
+      name: `BrasilRD\n${qualidadeReal}`,
+      description: tituloFinal,
       title: tituloFinal,
       infoHash: (await analisarMagnet(linkDireto))?.infoHash || undefined,
       fileIdx,
       url: linkDireto,
     };
 
-    stream.behaviorHints = this.montarBehaviorHints(tipo, qualidade, tituloFinal);
+    stream.behaviorHints = this.montarBehaviorHints(
+      tipo,
+      qualidadeReal,
+      releaseName,
+      {
+        videoSize: tamanhoBytes,
+        seeders: seeds,
+        indexer: provider,
+      },
+      { cached: true }
+    );
 
     return stream;
   }
@@ -420,18 +616,6 @@ export class StreamFormatter {
     return qualidadeScraper || 'HD';
   }
 
-  private atualizarQualidadeNoTitulo(titulo: string, qualidade: string): string {
-    const regexQualidade = new RegExp(`\\b${qualidade}\\b`, 'i');
-    if (regexQualidade.test(titulo)) return titulo;
-
-    const regexEntreParenteses = /\s*\(\s*(\d{3,4}p|4k|uhd|hd)\s*\)/i;
-    if (regexEntreParenteses.test(titulo)) {
-      return titulo.replace(regexEntreParenteses, ` (${qualidade})`);
-    }
-
-    return `${titulo} (${qualidade})`;
-  }
-
   //  ORDENAÇÃO
 
   private ordenarStreamsPorQualidade(streams: Stream[]): Stream[] {
@@ -440,15 +624,19 @@ export class StreamFormatter {
       const tierB = this.getTier(b);
       if (tierA !== tierB) return tierA - tierB;
 
+      const cachedA = a.behaviorHints?.cached === true ? 1 : 0;
+      const cachedB = b.behaviorHints?.cached === true ? 1 : 0;
+      if (cachedA !== cachedB) return cachedB - cachedA;
+
       const seedsA = this.extrairSeeds(a);
       const seedsB = this.extrairSeeds(b);
       if (seedsA !== seedsB) return seedsB - seedsA;
 
-      const sizeA = this.extrairTamanhoDoTitulo(a.title);
-      const sizeB = this.extrairTamanhoDoTitulo(b.title);
+      const sizeA = this.extrairTamanhoEmGB(a);
+      const sizeB = this.extrairTamanhoEmGB(b);
       if (sizeA !== sizeB) return sizeB - sizeA;
 
-      return (a.title || '').localeCompare(b.title || '');
+      return (a.description || a.title || '').localeCompare(b.description || b.title || '');
     });
   }
 
@@ -471,23 +659,29 @@ export class StreamFormatter {
   }
 
   private extrairSeeds(s: Stream): number {
-    const t = s.title || '';
-    const m1 = t.match(/🔗\s*(\d+)/);
-    if (m1) return parseInt(m1[1]);
+    if (typeof s.behaviorHints?.seeders === 'number' && s.behaviorHints.seeders >= 0) {
+      return s.behaviorHints.seeders;
+    }
+    const t = s.description || s.title || '';
+    const m1 = t.match(/[👥👤🔗]\s*(\d+)/u);
+    if (m1) return parseInt(m1[1], 10);
     const m2 = t.match(/(\d+)\s*seeds?/i);
-    if (m2) return parseInt(m2[1]);
+    if (m2) return parseInt(m2[1], 10);
     return 0;
   }
 
-  private extrairTamanhoDoTitulo(title?: string): number {
-    if (!title) return 0;
-    const lines = title.split('\n');
-    if (lines.length >= 2) {
-      const match = lines[1].match(/💾\s*([\d.]+)\s*(GB|MB)/i);
-      if (match) {
-        const value = parseFloat(match[1]);
-        return match[2].toUpperCase() === 'MB' ? value / 1024 : value;
-      }
+  private extrairTamanhoEmGB(s: Stream): number {
+    if (typeof s.behaviorHints?.videoSize === 'number' && s.behaviorHints.videoSize > 0) {
+      return s.behaviorHints.videoSize / 1024 ** 3;
+    }
+    const text = s.description || s.title || '';
+    const match = text.match(/💾\s*([\d.]+)\s*(TB|GB|MB)/i);
+    if (match) {
+      const value = parseFloat(match[1]);
+      const unit = match[2].toUpperCase();
+      if (unit === 'TB') return value * 1024;
+      if (unit === 'MB') return value / 1024;
+      return value;
     }
     return 0;
   }

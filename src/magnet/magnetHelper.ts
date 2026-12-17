@@ -46,6 +46,16 @@ export async function analisarMagnet(magnet: string): Promise<DadosMagnet | null
   }
 }
 
+// ── URL base dinâmica (fallback quando BASE_URL não está definida) ────
+
+let runtimeBaseUrl: string | undefined;
+
+export function setRuntimeBaseUrl(url: string): void {
+  if (url && url.trim().length > 0) {
+    runtimeBaseUrl = url.replace(/\/+$/, '');
+  }
+}
+
 // ── Geracao de URL de resolucao ───────────────────────────────────────
 
 export async function gerarUrlResolve(
@@ -68,7 +78,8 @@ export async function gerarUrlResolve(
 
   const arquivoCodificado = encodeURIComponent(nomeArquivo);
 
-  const baseUrl = process.env.BASE_URL
+  const baseUrl = (process.env.BASE_URL || '').trim().replace(/\/+$/, '')
+    || runtimeBaseUrl
     || (process.env.RAILWAY_STATIC_URL
       ? `https://${process.env.RAILWAY_STATIC_URL}`
       : `http://localhost:${process.env.PORT || 7000}`);

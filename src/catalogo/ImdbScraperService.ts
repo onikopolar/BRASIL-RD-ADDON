@@ -1,33 +1,11 @@
 import { Logger } from '../utils/logger.js';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
-import dns from 'dns';
-import https from 'https';
-import tls from 'tls';
 import { getTmdbTitlesViaHtml } from './TmdbHtmlScraper.js';
 import { ImdbTitleCache } from '../database/models.js';
+import { getAxiosNetworkConfig } from '../utils/proxyAgent.js';
 
 const logger = new Logger('TMDBScraper');
-
-dns.setServers(['8.8.8.8', '1.1.1.1']);
-class DnsAgent extends https.Agent {
-  createConnection(options: any, cb: any): any {
-    const hostname = options.hostname || options.host || '';
-    dns.resolve4(hostname, (err, addresses) => {
-      if (err) return cb(err);
-      const sock = tls.connect({ host: addresses[0], port: options.port || 443, servername: hostname, rejectUnauthorized: false }, () => cb(null, sock));
-      sock.on('error', cb);
-    });
-    return undefined;
-  }
-}
-const dnsAgent = new DnsAgent({ keepAlive: true });
-const lookupImdb = (hostname: string, _opts: any, cb: any) => {
-  dns.resolve4(hostname, (err, addresses) => {
-    if (err) return cb(err);
-    cb(null, addresses[0], 4);
-  });
-};
 
 export interface ImdbTitles {
   originalTitle: string;
@@ -579,8 +557,7 @@ export class ImdbScraperService {
       const url = `https://www.imdb.com/title/${imdbId}/`;
       const res = await axios.get(url, {
         timeout: 10000,
-        httpsAgent: dnsAgent,
-        lookup: lookupImdb,
+        ...getAxiosNetworkConfig(),
         headers: {
           'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
           'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.5',

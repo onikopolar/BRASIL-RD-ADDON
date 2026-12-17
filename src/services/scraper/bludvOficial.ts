@@ -4,16 +4,19 @@ import tls from 'tls';
 import { chromium } from 'playwright';
 import * as cheerio from 'cheerio';
 import axios from 'axios';
-import { EpisodeRange, extrairAno, extrairIdioma, extrairRangeEpisodios, extrairTamanhoMagnets, isCollectionTitle, TipoConteudo } from '../../titulos/TechnicalWords';
+import { EpisodeRange, extrairAno, extrairIdioma, extrairRangeEpisodios, extrairTamanhoMagnets, isCollectionTitle, TipoConteudo } from '../../titulos/TechnicalWords.js';
 import { QualityDetector } from '../../lib/qualityDetector.js'
 import { match } from 'assert';
 import { link } from 'fs';
 import { Logger } from '../../utils/logger.js';
+import { getAxiosNetworkConfig } from '../../utils/proxyAgent.js';
 
 const logger = new Logger('BLUDV');
 
 //Primeiro de tudo nós setamos os servers que vamos usar no lugar dos atuais.
-dns.setServers(['8.8.8.8', '1.1.1.1'])
+if (!process.env.PROXY_URL && !process.env.HTTPS_PROXY && !process.env.HTTP_PROXY) {
+  dns.setServers(['8.8.8.8', '1.1.1.1'])
+}
 
 class DnsAgent extends https.Agent {
 
@@ -92,7 +95,7 @@ export class BludvScraper {
                 let urlCompleta = urlBaseBludv + encodeURIComponent(queryOriginal)  // EncodeURIComponent basicamente transforma o texto numa url legal, botando %20 nos espaços etc
                 logger.debug(urlCompleta)
 
-                const baixarUrlDaPagina = await axios.get(urlCompleta);
+                const baixarUrlDaPagina = await axios.get(urlCompleta, getAxiosNetworkConfig());
                 let verHtmlPagina = await baixarUrlDaPagina.data
                 // console.log(verHtmlPagina)
                 let $ = cheerio.load(baixarUrlDaPagina.data);
@@ -162,7 +165,7 @@ export class BludvScraper {
             logger.debug("ENTROU NO FOR! ENTROU NO POST!!")
             for (let links of linksDosPosts) {
 
-                let pegarAxios = await axios.get(links, { httpsAgent: dnsAgent }) //passamos a variavel do loop ali em cima, viu? legal né
+                let pegarAxios = await axios.get(links, getAxiosNetworkConfig()) //passamos a variavel do loop ali em cima, viu? legal né
                 //console.log("resultado: ", pegarAxios)  //só para verificar se o status está 200
 
                 // também para pegar o data: Em axios, um array de objeto fica no data:
@@ -171,7 +174,7 @@ export class BludvScraper {
 
                 //  analisarAxios tá com o array completo de posts, ok, vamos acessar o primeiro post e baixar ele pelo link.
                 // const postAtual = analisarOAxios.link
-                let baixarHTML = await axios.get(links, { httpsAgent: dnsAgent });
+                let baixarHTML = await axios.get(links, getAxiosNetworkConfig());
                 //console.log(cheerio.load(baixarHTML.data)('body').text())
                 //vamos achar a posiçõa do magnet no post. uma util para poder usar varias vezes.
 

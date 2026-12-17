@@ -127,7 +127,8 @@ export class StreamHandler {
 
         this.stats.duplicatesRemoved += originalCount - deduped.length;
 
-        const sorted = this.streamFormatter.sortStreamsByQuality(deduped);
+        const withCacheStatus = await this.annotateTorboxCacheStatus(deduped, request.apiKey);
+        const sorted = this.streamFormatter.sortStreamsByQuality(withCacheStatus);
 
         this.registerTitlesForStreams(sorted, tmdbTitles, tmdbYear);
         return { streams: sorted };
@@ -139,7 +140,8 @@ export class StreamHandler {
         const originalCount = catalogResult.streams.length;
         const deduped = this.catalogProvider.removeDuplicatesByInfoHash(catalogResult.streams);
         this.stats.duplicatesRemoved += originalCount - deduped.length;
-        const sorted = this.streamFormatter.sortStreamsByQuality(deduped);
+        const withCacheStatus = await this.annotateTorboxCacheStatus(deduped, request.apiKey);
+        const sorted = this.streamFormatter.sortStreamsByQuality(withCacheStatus);
         this.registerTitlesForStreams(sorted, tmdbTitles, tmdbYear);
         return { streams: sorted };
       }
@@ -254,6 +256,53 @@ export class StreamHandler {
     });
   }
 
+  private extractStreamInfoHash(stream: Stream): string | null {
+    if (stream.infoHash && /^[a-f0-9]{40}$/i.test(stream.infoHash)) {
+      return stream.infoHash.toLowerCase();
+    }
+    if (stream.url) {
+      const m = stream.url.match(/\/resolve\/torbox\/[^/]+\/([a-f0-9]{40})(?:\/|$|\?)/i);
+      if (m) return m[1].toLowerCase();
+    }
+    return null;
+  }
+
+  /**
+   * Consulta em lote o status de cache no TorBox e anota cada stream com:
+   * - behaviorHints.service = 'torbox'
+   * - behaviorHints.cached = true | false
+   * - name com badge [TB⚡] ou [TB⏳] antes de BrasilRD
+   * Assim o AIOStreams reconhece o stream como type='debrid' (TorBox) com cache real.
+   */
+  private async annotateTorboxCacheStatus(streams: Stream[], apiKey?: string): Promise<Stream[]> {
+    if (streams.length === 0) return streams;
+
+    const hashes = streams
+      .map(s => this.extractStreamInfoHash(s))
+      .filter((h): h is string => !!h);
+
+    const cachedMap = apiKey && hashes.length > 0
+      ? await this.torboxService.checkCachedHashes(hashes, apiKey)
+      : new Map<string, boolean>();
+
+    return streams.map(stream => {
+      const hash = this.extractStreamInfoHash(stream);
+      const isCached = stream.behaviorHints?.cached === true || Boolean(hash && cachedMap.get(hash));
+      const baseName = (stream.name || 'BrasilRD').replace(/^\[TB[⚡⏳]\]\s*/u, '');
+      const badge = isCached ? '[TB⚡]' : '[TB⏳]';
+
+      return {
+        ...stream,
+        name: `${badge} ${baseName}`,
+        behaviorHints: {
+          ...(stream.behaviorHints || {}),
+          service: 'torbox',
+          cached: isCached,
+        },
+      };
+    });
+  }
+
   // Guarda os títulos TMDB no cache do Torbox pra usar no fallback de nome de arquivo.
   private registerTitlesForStreams(streams: Stream[], titles?: string[], year?: number): void {
     if (!titles || titles.length === 0) return;
@@ -284,10 +333,10 @@ export class StreamHandler {
   private convertToStreamFormat(informativeStream: any): Stream {
     const infoHash = `info-${Date.now()}-${Math.random().toString(36).substring(7)}`;
     return {
-      title: informativeStream.title || 'Brasil RD - Informacao',
-      name: informativeStream.name || 'Brasil RD - Mensagem Informativa',
-      description: informativeStream.description || 'Mensagem informativa do addon Brasil RD',
-      url: informativeStream.url || 'data:text/plain,Brasil%20RD%20-%20Mensagem%20informativa',
+      title: informativeStream.title || 'BrasilRD - Informacao',
+      name: informativeStream.name || 'BrasilRD - Mensagem Informativa',
+      description: informativeStream.description || 'Mensagem informativa do addon BrasilRD',
+      url: informativeStream.url || 'data:text/plain,BrasilRD%20-%20Mensagem%20informativa',
       behaviorHints: { notWebReady: true, bingeGroup: 'br-info' },
       status: 'available',
       infoHash: infoHash,
