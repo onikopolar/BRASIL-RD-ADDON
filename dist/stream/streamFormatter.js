@@ -214,7 +214,7 @@ class StreamFormatter {
             });
         }
         const stream = {
-            name: `Brasil RD\n${qualidadeReal}`,
+            name: `BrasilRD\n${qualidadeReal}`,
             title: tituloFinal,
             fileIdx,
         };
@@ -229,7 +229,7 @@ class StreamFormatter {
         const { tituloFonte, linkDireto, qualidade, tipo, temporada, episodio, fileIdx, seeds, tamanho, idiomaBruto, } = params;
         const tituloFinal = this.formatTitleCorreto(tituloFonte, seeds, tamanho, idiomaBruto, 'Torbox');
         const stream = {
-            name: `Brasil RD\n${qualidade}`,
+            name: `BrasilRD\n${qualidade}`,
             title: tituloFinal,
             infoHash: (await (0, magnetHelper_js_1.analisarMagnet)(linkDireto))?.infoHash || undefined,
             fileIdx,

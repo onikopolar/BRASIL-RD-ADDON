@@ -85,12 +85,12 @@ export class BludvScraper {
                 // AQUI O BICHO VAI PEGAR
                 let urlBaseBludv = "https://bludv3.com/?s="  // url de pesquisa do bludv
                 const queryOriginal = queryPrimaria
-                logger.debug("Que tem nas querys? ", queryOriginal)
+                console.log("Que tem nas querys? ", queryOriginal)
 
                 let deixarTudoMinusculo = queryOriginal.toLowerCase()
                 let arrayDasQuerys: string[] = deixarTudoMinusculo.split(" ")
                 let urlCompleta = urlBaseBludv + encodeURIComponent(queryOriginal)  // EncodeURIComponent basicamente transforma o texto numa url legal, botando %20 nos espaços etc
-                logger.debug(urlCompleta)
+                console.log(urlCompleta)
 
                 const baixarUrlDaPagina = await axios.get(urlCompleta);
                 let verHtmlPagina = await baixarUrlDaPagina.data
@@ -103,7 +103,7 @@ export class BludvScraper {
                 //. (ponto) = "tem essa classe" espaço = "está dentro de"
                 $('article').each(function (index, elemento) {
                     let link = $(elemento).find('a').eq(0).attr('href');
-                    logger.debug("Ver o link: ", link)
+                    console.log("Ver o link: ", link)
 
                     let verCollction = $(elemento).find('a').eq(0).text()
                     let coleçãoDetectada = isCollectionTitle(verCollction, type)
@@ -113,7 +113,7 @@ export class BludvScraper {
 
                     // lembra que ponto (.) é uma classe? então  a gente usa ponto (.) nome da classe que estamos atrá.
                     let imdbPost = $(elemento).find(".bp-imdb a").attr('href')
-                    logger.debug("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId)
+                    console.log("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId)
 
                     if (coleçãoDetectada === true && link !== undefined) {
                         achouAlgoNestaQuery = true
@@ -146,7 +146,7 @@ export class BludvScraper {
                     }
 
                 });
-                logger.debug("linkposts: ", linksDosPosts)
+                console.log("linkposts: ", linksDosPosts)
 
                 if (achouAlgoNestaQuery === false) {
                     querysParadas.set(queryPrimaria, Date.now() + tempoDefinidoMS)
@@ -158,8 +158,8 @@ export class BludvScraper {
             // axios tem dois parametros. precisamos passar a URL e depois o  objetodo http agent, para podermos usar o dns personalizado.
             // Obs: os https tem que bater, tanto o https do site quando o do agent. (se atendte ao "s")
 
-
-            logger.debug("ENTROU NO FOR! ENTROU NO POST!!")
+            console.log("ENTROU NO FOR! ENTROU NO POST!!")
+            console.log("ENTROU NO FOR! ENTROU NO POST!!")
             for (let links of linksDosPosts) {
 
                 let pegarAxios = await axios.get(links, { httpsAgent: dnsAgent }) //passamos a variavel do loop ali em cima, viu? legal né
@@ -178,7 +178,7 @@ export class BludvScraper {
                 // vamos achar a posição desse magnet e seu string "" que guarda ele dentro
                 let posicao = 0
 
-                logger.debug('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
+                console.log('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
 
                 //titulo do post  principal
                 let postHtmlFinal = undefined
@@ -191,7 +191,7 @@ export class BludvScraper {
                     let tituloHtmlCompleto = baixarHTML.data.substring(iniciohtmlPost, finalTituloHtml);
                     postHtmlFinal = tituloHtmlCompleto
                 }
-                logger.debug(postHtmlFinal)
+                console.log(postHtmlFinal)
 
                 // titulo do post original
                 let tituloOriginalPost = undefined
@@ -204,7 +204,7 @@ export class BludvScraper {
                     let tituloPost = baixarHTML.data.substring(tituloPostCortado, tituloPostFinal);
                     tituloOriginalPost = tituloPost
                 }
-                logger.debug(tituloOriginalPost)
+                console.log(tituloOriginalPost)
 
                 let ehColecao = tituloOriginalPost !== undefined && isCollectionTitle(tituloOriginalPost, type)
 
@@ -235,7 +235,7 @@ export class BludvScraper {
                         continue
                     }
                 }
-                logger.debug("Ver ano post: ", anoPostOriginal)
+                console.log("Ver ano post: ", anoPostOriginal)
 
 
                 // verificar o imdb corretamente
@@ -255,29 +255,28 @@ export class BludvScraper {
                 } else {
                     continue
                 }
-                logger.debug(imdbFinal)
+                console.log(imdbFinal)
 
                 // a gente guarda a posição do magnet
-                logger.debug('Vai Procurar magnets')
+                console.log('Vai Procurar magnets')
                 // sempre é true enquanto o break ainda não rolou!!!
 
-                // Acha sessão legendado do post
+                // Acha TODAS as sessões legendadas do post (pode ter mais de uma!)
                 let acharLegendas = baixarHTML.data.matchAll(/<div class="bp-dl-cab"[^<]*?LEGENDAD./g);
                 let arrayLegendas = acharLegendas.next().value
-                logger.debug(`tem legenda? ${arrayLegendas ? 'sim' : 'não'}`)
+                console.log(`tem legenda? ${arrayLegendas ? 'sim' : 'não'}`)
 
-                let inicioLegenda: number
-                let fimLegenda: number
+                // guarda todos os ranges de legenda, cada um com inicio e fim
+                let rangesLegendas: { inicio: number, fim: number }[] = []
 
-                if (arrayLegendas === undefined) {
-                    inicioLegenda = 0
-                    fimLegenda = 0
-                } else {
-                    inicioLegenda = arrayLegendas.index
-                    fimLegenda = baixarHTML.data.indexOf('<div class="bp-dl-grupo"', inicioLegenda)
+                while (arrayLegendas !== undefined) {
+                    let inicioLegenda = arrayLegendas.index
+                    let fimLegenda = baixarHTML.data.indexOf('<div class="bp-dl-grupo"', inicioLegenda)
                     if (fimLegenda < 0) {
                         fimLegenda = baixarHTML.data.length
                     }
+                    rangesLegendas.push({ inicio: inicioLegenda, fim: fimLegenda })
+                    arrayLegendas = acharLegendas.next().value
                 }
 
                 // aqui ele precisa atualizar episodio.
@@ -309,10 +308,15 @@ export class BludvScraper {
                         acharContextoEpisodio = baixarHTML.data.substring(contextoDiminuido, inicioProtetor !== -1 ? inicioProtetor : inicio)
                     }
 
-                    logger.debug('contexto episodio:', acharContextoEpisodio)
+                    console.log('contexto episodio:', acharContextoEpisodio)
 
-                    if ((inicio >= inicioLegenda && inicio < fimLegenda) || (inicioProtetor >= inicioLegenda && inicioProtetor < fimLegenda)) {
-                        posicao = fimLegenda;
+                    // aqui ele vê se o magnet atual cai dentro de QUALQUER range de legenda
+                    let rangeLegendaAtual = rangesLegendas.find(function (valorRange) {
+                        return (inicio >= valorRange.inicio && inicio < valorRange.fim) || (inicioProtetor >= valorRange.inicio && inicioProtetor < valorRange.fim)
+                    })
+
+                    if (rangeLegendaAtual !== undefined) {
+                        posicao = rangeLegendaAtual.fim;
                         continue
                     }
 
@@ -323,7 +327,7 @@ export class BludvScraper {
                     }
 
                     const rangeAtivo = verificarEpisodioCerto ?? episodioSalvoAtual
-                    // logger.debug("Ver oque o range eps tá salvando: ", rangeAtivo);
+                    // console.log("Ver oque o range eps tá salvando: ", rangeAtivo);
 
                     if (rangeAtivo === undefined) {
                         episodioCorreto = undefined
@@ -346,7 +350,7 @@ export class BludvScraper {
 
                     if (inicioProtetor !== -1) {
                         let acharLinhaProtetor = inicioProtetor + 14
-                        logger.debug("Quero ver esse protetor + 14 ai: ", acharLinhaProtetor)
+                        console.log("Quero ver esse protetor + 14 ai: ", acharLinhaProtetor)
                         inicio = acharLinhaProtetor
                         let fimProtetor = baixarHTML.data.indexOf('"', inicio);
                         let acharProtetor = baixarHTML.data.substring(fimProtetor, inicio)
@@ -362,7 +366,7 @@ export class BludvScraper {
                             }) // mas se quisermos ver o fluxo é só dar um false
                             let esperarAbrirAba = await esperaONavegadorAbrir.newPage(); // isso é um método que tem dentro do playwright, abreu uma nova aba
                             let irParaOLink = await esperarAbrirAba.goto(acharProtetor);  // Ele usa goto para Go to = link (como se a aba do navegador abrisse o link, ainda é a mesma aba)
-                            logger.debug('[BLUDV] pós-goto protetor', {
+                            console.log('[BLUDV] pós-goto protetor', {
                                 url: esperarAbrirAba.url(),
                                 titulo: await esperarAbrirAba.title().catch(() => '(sem título)'),
                             })
@@ -379,27 +383,45 @@ export class BludvScraper {
                             // console.log("Esperar os 10 segundos : ", esperar10segundos)
 
                             let pegarLinkSegundoBotao: any = undefined
-                            let tentativas = 100
+                            let abrirSegundoroBotao = esperarAbrirAba.locator(textoSegundoBotao)
 
-                            while (!pegarLinkSegundoBotao && tentativas > 0) {
-                                // console.log(`\n -- INICIANDO TENTATIVA ${101 - tentativas} ---`);
+                            const RETRY_TOQUE_MS = 20000
+                            const MAX_TOQUE_MS = 180000
+                            const MAX_AGUARDE_MS = 180000
+                            let cliques = 0
+                            let ultimoClique = 0
+                            let ultimoTexto = ''
+                            let viuAguarde = false
+                            let aguardeInicio = 0
+                            const inicioLoop = Date.now()
 
-                                let abrirSegundoroBotao = esperarAbrirAba.locator(textoSegundoBotao)
+                            while (!pegarLinkSegundoBotao) {
+                                const elapsed = Date.now() - inicioLoop
+                                if (!viuAguarde && elapsed > MAX_TOQUE_MS) { console.log('[BLUDV] TIMEOUT em Toque'); break }
+                                if (viuAguarde && Date.now() - aguardeInicio > MAX_AGUARDE_MS) { console.log('[BLUDV] TIMEOUT em Aguarde'); break }
 
-                                await abrirSegundoroBotao.click({ force: true, noWaitAfter: true })
+                                const texto = await abrirSegundoroBotao.innerText().catch(() => '')
+                                if (texto !== ultimoTexto) {
+                                    console.log('[BLUDV] texto do 2º botão:', JSON.stringify(texto), `(elapsed=${elapsed}ms)`)
+                                    if (texto.includes('Aguarde') && !viuAguarde) {
+                                        viuAguarde = true
+                                        aguardeInicio = Date.now()
+                                        console.log(`[BLUDV] Aguarde detectado ${ultimoClique ? Date.now() - ultimoClique : '?'}ms após último clique`)
+                                    }
+                                    ultimoTexto = texto
+                                }
 
-                                // console.log("Esperando 3 segundos...");
-                                await esperarAbrirAba.waitForTimeout(4000);
+                                if (texto.includes('Toque') && !viuAguarde) {
+                                    if (ultimoClique === 0 || Date.now() - ultimoClique >= RETRY_TOQUE_MS) {
+                                        cliques++
+                                        await abrirSegundoroBotao.click({ force: true, noWaitAfter: true }).catch(e => console.log('[BLUDV] click erro:', e.message))
+                                        ultimoClique = Date.now()
+                                        console.log(`[BLUDV] clique #${cliques} no 2º botão (elapsed=${elapsed}ms)`)
+                                    }
+                                }
 
-                                // LOG 3: Ver o que está escrito no botão DEPOIS da espera
-                                // console.log("Texto do botão (depois):", await abrirSegundoroBotao.innerText().catch(() => "Botão sumiu"));
-
-                                pegarLinkSegundoBotao = await abrirSegundoroBotao.getAttribute('href')
-
-                                // LOG 4: Ver o link que ele capturou (ou null)
-                                //console.log("Link capturado:", pegarLinkSegundoBotao ? pegarLinkSegundoBotao.substring(0, 40) : "");
-
-                                tentativas = tentativas - 1;
+                                await esperarAbrirAba.waitForTimeout(1000)
+                                pegarLinkSegundoBotao = await abrirSegundoroBotao.getAttribute('href').catch(() => null)
                             }
 
                             if (!pegarLinkSegundoBotao) throw new Error('Link do segundo botão não encontrado') // caso de algum erro.
@@ -421,7 +443,7 @@ export class BludvScraper {
                             let pegarMagnetFinal = htmlfinal.substring(pegarIniciomagnet, pegarFinalMagnet);
 
                             magnetOficial = pegarMagnetFinal
-                            logger.debug("o que tem lá: ", magnetOficial)
+                            console.log("o que tem lá: ", magnetOficial)
 
 
                         } catch (e) {
@@ -469,7 +491,7 @@ export class BludvScraper {
                     const contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio); // aqui ele tá pegando a posição final do ultimo torrent até o inicio do proximo e anotando contexto.
 
                     let acharIdiomaContexto = extrairIdioma(contextoEntreMagnets);
-                    logger.debug("Ver se idioma tá correto: ", acharIdiomaContexto)
+                    console.log("Ver se idioma tá correto: ", acharIdiomaContexto)
 
                     if (acharIdiomaContexto === "desconhecido") {
                         const idiomaDoPost = extrairIdioma(postHtmlFinal ?? '')
@@ -478,13 +500,13 @@ export class BludvScraper {
 
                     const chamarDetectorQualidade = QualityDetector.getInstance()
                     let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets)
-                    logger.debug("Verificar qualidade Certa: ", qualidadeFinal)
+                    console.log("Verificar qualidade Certa: ", qualidadeFinal)
 
 
                     let acharSize = extrairTamanhoMagnets(contextoEntreMagnets);
-                    logger.debug("Ver o tamanhho que ele extraiu: ", acharSize)
+                    console.log("Ver o tamanhho que ele extraiu: ", acharSize)
 
-                    logger.debug('Posição do magnet', acharMagnet);
+                    console.log('Posição do magnet', acharMagnet);
 
                     // salva o magnet no array
                     //salva tambem todo o contexto
@@ -512,7 +534,7 @@ export class BludvScraper {
 
                 }
 
-                logger.debug("magnetsirados: ", magnetsEContexto)
+                console.log("magnetsirados: ", magnetsEContexto)
 
             }
 
@@ -533,34 +555,18 @@ export class BludvScraper {
 
 const testarArquivo = new BludvScraper();
 
-// (async () => {
-//     console.log('--- 1ª chamada ---');
-//     await testarArquivo.search(
-//         'Game of Thrones',
-//         'series',
-//         1,
-//         2011,
-//         [
-//             'Game of Thrones 1ª temporada',
-//             'A Guerra dos Tronos 1ª temporada'
-//         ],
-//         'tt0944947',
-//         undefined,
-//         undefined
-//     );
+(async () => {
+    console.log('--- 1ª chamada ---');
+    await testarArquivo.search(
+        'Mickey 17',
+        'movie',
+        undefined,
+        2025,
+        [
+            "Mickey 17",
+            'Mickey 17'
+        ],
+        'tt12299608', undefined, undefined
+    );
 
-//     console.log('--- 2ª chamada (NÃO deve pular via cache) ---');
-//     await testarArquivo.search(
-//         'Game of Thrones',
-//         'series',
-//         1,
-//         2011,
-//         [
-//             'Game of Thrones 1ª temporada',
-//             'A Guerra dos Tronos 1ª temporada'
-//         ],
-//         'tt0944947',
-//         undefined,
-//         undefined
-//     );
-// })();
+})();

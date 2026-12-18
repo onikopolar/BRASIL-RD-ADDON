@@ -214,7 +214,7 @@ class StreamHandler {
         const infoHash = `info-${Date.now()}-${Math.random().toString(36).substring(7)}`;
         return {
             title: informativeStream.title || 'Brasil RD - Informacao',
-            name: informativeStream.name || 'Brasil RD - Mensagem Informativa',
+            name: informativeStream.name || 'BrasilRD - Mensagem Informativa',
             description: informativeStream.description || 'Mensagem informativa do addon Brasil RD',
             url: informativeStream.url || 'data:text/plain,Brasil%20RD%20-%20Mensagem%20informativa',
             behaviorHints: { notWebReady: true, bingeGroup: 'br-info' },

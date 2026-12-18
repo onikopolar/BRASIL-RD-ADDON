@@ -129,7 +129,7 @@ class StaticResponseService {
         const absoluteUrl = info.url.startsWith('http') ? info.url : this.baseUrl + info.url;
         return {
             title: info.title,
-            name: `Brasil RD - ${info.name}`,
+            name: `BrasilRD - ${info.name}`,
             description: `${info.description}${requestId ? `\nID: ${requestId}` : ''}`,
             url: absoluteUrl,
             behaviorHints: {
@@ -149,7 +149,7 @@ class StaticResponseService {
             description += `\nID: ${requestId}`;
         return {
             title: info.title,
-            name: `Brasil RD - ${info.name}`,
+            name: `BrasilRD - ${info.name}`,
             description: description,
             url: absoluteUrl,
             behaviorHints: {
