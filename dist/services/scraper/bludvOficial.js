@@ -93,23 +93,23 @@ class BludvScraper {
                 }
                 let urlBaseBludv = "https://bludv3.com/?s=";
                 const queryOriginal = queryPrimaria;
-                console.log("Que tem nas querys? ", queryOriginal);
+                logger.debug("Que tem nas querys? ", queryOriginal);
                 let deixarTudoMinusculo = queryOriginal.toLowerCase();
                 let arrayDasQuerys = deixarTudoMinusculo.split(" ");
                 let urlCompleta = urlBaseBludv + encodeURIComponent(queryOriginal);
-                console.log(urlCompleta);
+                logger.debug(urlCompleta);
                 const baixarUrlDaPagina = await axios_1.default.get(urlCompleta);
                 let verHtmlPagina = await baixarUrlDaPagina.data;
                 let $ = cheerio.load(baixarUrlDaPagina.data);
                 let achouAlgoNestaQuery = false;
                 $('article').each(function (index, elemento) {
                     let link = $(elemento).find('a').eq(0).attr('href');
-                    console.log("Ver o link: ", link);
+                    logger.debug("Ver o link: ", link);
                     let verCollction = $(elemento).find('a').eq(0).text();
                     let coleçãoDetectada = (0, TechnicalWords_1.isCollectionTitle)(verCollction, type);
                     const textoDoLink = $(elemento).text();
                     let imdbPost = $(elemento).find(".bp-imdb a").attr('href');
-                    console.log("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId);
+                    logger.debug("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId);
                     if (coleçãoDetectada === true && link !== undefined) {
                         achouAlgoNestaQuery = true;
                         if (!linksDosPosts.includes(link)) {
@@ -123,31 +123,55 @@ class BludvScraper {
                         }
                     }
                     else if (imdbPost === undefined) {
-                        let verSeTem = arrayDasQuerys.some(function (valorQuery) {
-                            return Boolean(link?.includes(valorQuery));
-                        });
-                        if (verSeTem === true && link !== undefined) {
-                            achouAlgoNestaQuery = true;
-                            if (!linksDosPosts.includes(link)) {
-                                linksDosPosts.push(link);
+                        logger.debug("Sem imdb no article — vai validar pelo ano");
+                        const textoPagina = $(elemento).text();
+                        let acharInicioAno = textoPagina.indexOf("Lançamento:");
+                        if (acharInicioAno < 0) {
+                            logger.debug("Não achou 'Lançamento:' no article — pula");
+                            acharInicioAno = undefined;
+                        }
+                        else {
+                            let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
+                            logger.debug("Texto do ano no article: ", anoDoPost);
+                            let anos = (0, TechnicalWords_1.extrairAno)(anoDoPost);
+                            logger.debug("Anos extraídos do article: ", anos);
+                            if (anos !== undefined) {
+                                let anoMinimo = Math.min(...anos);
+                                let anoMaximo = Math.max(...anos);
+                                logger.debug(`Range de ano do article: ${anoMinimo} - ${anoMaximo} | targetYear: ${targetYear}`);
+                                if (targetYear !== undefined && targetYear <= anoMaximo && targetYear >= anoMinimo && link !== undefined) {
+                                    logger.debug("Ano bateu — push do link: ", link);
+                                    achouAlgoNestaQuery = true;
+                                    if (!linksDosPosts.includes(link)) {
+                                        linksDosPosts.push(link);
+                                    }
+                                }
+                                else {
+                                    logger.debug("Ano NÃO bateu — pula article");
+                                    return;
+                                }
+                            }
+                            else {
+                                logger.debug("Não extraiu ano nenhum — pula article");
+                                return;
                             }
                         }
                     }
                 });
-                console.log("linkposts: ", linksDosPosts);
+                logger.debug("linkposts: ", linksDosPosts);
                 if (achouAlgoNestaQuery === false) {
                     querysParadas.set(queryPrimaria, Date.now() + tempoDefinidoMS);
                     logger.info('BLUDV criou cache negativo', { query: queryPrimaria, expiraEm: Date.now() + tempoDefinidoMS });
                 }
             }
-            console.log("ENTROU NO FOR! ENTROU NO POST!!");
-            console.log("ENTROU NO FOR! ENTROU NO POST!!");
+            logger.debug("ENTROU NO FOR! ENTROU NO POST!!");
+            logger.debug("ENTROU NO FOR! ENTROU NO POST!!");
             for (let links of linksDosPosts) {
                 let pegarAxios = await axios_1.default.get(links, { httpsAgent: dnsAgent });
                 const analisarOAxios = await pegarAxios.data;
                 let baixarHTML = await axios_1.default.get(links, { httpsAgent: dnsAgent });
                 let posicao = 0;
-                console.log('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
+                logger.debug('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
                 let postHtmlFinal = undefined;
                 let inicioTituloHtml = baixarHTML.data.indexOf('<h1 class="post-titulo">');
                 if (inicioTituloHtml < 0) {
@@ -159,7 +183,7 @@ class BludvScraper {
                     let tituloHtmlCompleto = baixarHTML.data.substring(iniciohtmlPost, finalTituloHtml);
                     postHtmlFinal = tituloHtmlCompleto;
                 }
-                console.log(postHtmlFinal);
+                logger.debug(postHtmlFinal);
                 let tituloOriginalPost = undefined;
                 let tituloPostInicio = baixarHTML.data.indexOf('<div class="bp-titulo">');
                 if (tituloPostInicio < 0) {
@@ -171,7 +195,7 @@ class BludvScraper {
                     let tituloPost = baixarHTML.data.substring(tituloPostCortado, tituloPostFinal);
                     tituloOriginalPost = tituloPost;
                 }
-                console.log(tituloOriginalPost);
+                logger.debug(tituloOriginalPost);
                 let ehColecao = tituloOriginalPost !== undefined && (0, TechnicalWords_1.isCollectionTitle)(tituloOriginalPost, type);
                 const textoPagina = cheerio.load(baixarHTML.data)('body').text();
                 let anoPostOriginal;
@@ -196,7 +220,7 @@ class BludvScraper {
                         continue;
                     }
                 }
-                console.log("Ver ano post: ", anoPostOriginal);
+                logger.debug("Ver ano post: ", anoPostOriginal);
                 let imdbFinal = undefined;
                 let seTiverValidarImdb = baixarHTML.data.indexOf("imdb.com");
                 if (seTiverValidarImdb < 0) {
@@ -212,11 +236,11 @@ class BludvScraper {
                 else {
                     continue;
                 }
-                console.log(imdbFinal);
-                console.log('Vai Procurar magnets');
+                logger.debug(imdbFinal);
+                logger.debug('Vai Procurar magnets');
                 let acharLegendas = baixarHTML.data.matchAll(/<div class="bp-dl-cab"[^<]*?LEGENDAD./g);
                 let arrayLegendas = acharLegendas.next().value;
-                console.log(`tem legenda? ${arrayLegendas ? 'sim' : 'não'}`);
+                logger.debug(`tem legenda? ${arrayLegendas ? 'sim' : 'não'}`);
                 let rangesLegendas = [];
                 while (arrayLegendas !== undefined) {
                     let inicioLegenda = arrayLegendas.index;
@@ -242,7 +266,7 @@ class BludvScraper {
                         let contextoDiminuido = Math.max(0, valorContextoMaior - 200);
                         acharContextoEpisodio = baixarHTML.data.substring(contextoDiminuido, inicioProtetor !== -1 ? inicioProtetor : inicio);
                     }
-                    console.log('contexto episodio:', acharContextoEpisodio);
+                    logger.debug('contexto episodio:', acharContextoEpisodio);
                     let rangeLegendaAtual = rangesLegendas.find(function (valorRange) {
                         return (inicio >= valorRange.inicio && inicio < valorRange.fim) || (inicioProtetor >= valorRange.inicio && inicioProtetor < valorRange.fim);
                     });
@@ -270,7 +294,7 @@ class BludvScraper {
                     }
                     if (inicioProtetor !== -1) {
                         let acharLinhaProtetor = inicioProtetor + 14;
-                        console.log("Quero ver esse protetor + 14 ai: ", acharLinhaProtetor);
+                        logger.debug("Quero ver esse protetor + 14 ai: ", acharLinhaProtetor);
                         inicio = acharLinhaProtetor;
                         let fimProtetor = baixarHTML.data.indexOf('"', inicio);
                         let acharProtetor = baixarHTML.data.substring(fimProtetor, inicio);
@@ -283,7 +307,7 @@ class BludvScraper {
                             });
                             let esperarAbrirAba = await esperaONavegadorAbrir.newPage();
                             let irParaOLink = await esperarAbrirAba.goto(acharProtetor);
-                            console.log('[BLUDV] pós-goto protetor', {
+                            logger.debug('[BLUDV] pós-goto protetor', {
                                 url: esperarAbrirAba.url(),
                                 titulo: await esperarAbrirAba.title().catch(() => '(sem título)'),
                             });
@@ -309,29 +333,29 @@ class BludvScraper {
                             while (!pegarLinkSegundoBotao) {
                                 const elapsed = Date.now() - inicioLoop;
                                 if (!viuAguarde && elapsed > MAX_TOQUE_MS) {
-                                    console.log('[BLUDV] TIMEOUT em Toque');
+                                    logger.debug('[BLUDV] TIMEOUT em Toque');
                                     break;
                                 }
                                 if (viuAguarde && Date.now() - aguardeInicio > MAX_AGUARDE_MS) {
-                                    console.log('[BLUDV] TIMEOUT em Aguarde');
+                                    logger.debug('[BLUDV] TIMEOUT em Aguarde');
                                     break;
                                 }
                                 const texto = await abrirSegundoroBotao.innerText().catch(() => '');
                                 if (texto !== ultimoTexto) {
-                                    console.log('[BLUDV] texto do 2º botão:', JSON.stringify(texto), `(elapsed=${elapsed}ms)`);
+                                    logger.debug('[BLUDV] texto do 2º botão:', JSON.stringify(texto), `(elapsed=${elapsed}ms)`);
                                     if (texto.includes('Aguarde') && !viuAguarde) {
                                         viuAguarde = true;
                                         aguardeInicio = Date.now();
-                                        console.log(`[BLUDV] Aguarde detectado ${ultimoClique ? Date.now() - ultimoClique : '?'}ms após último clique`);
+                                        logger.debug(`[BLUDV] Aguarde detectado ${ultimoClique ? Date.now() - ultimoClique : '?'}ms após último clique`);
                                     }
                                     ultimoTexto = texto;
                                 }
                                 if (texto.includes('Toque') && !viuAguarde) {
                                     if (ultimoClique === 0 || Date.now() - ultimoClique >= RETRY_TOQUE_MS) {
                                         cliques++;
-                                        await abrirSegundoroBotao.click({ force: true, noWaitAfter: true }).catch(e => console.log('[BLUDV] click erro:', e.message));
+                                        await abrirSegundoroBotao.click({ force: true, noWaitAfter: true }).catch(e => logger.debug('[BLUDV] click erro:', e.message));
                                         ultimoClique = Date.now();
-                                        console.log(`[BLUDV] clique #${cliques} no 2º botão (elapsed=${elapsed}ms)`);
+                                        logger.debug(`[BLUDV] clique #${cliques} no 2º botão (elapsed=${elapsed}ms)`);
                                     }
                                 }
                                 await esperarAbrirAba.waitForTimeout(1000);
@@ -351,7 +375,7 @@ class BludvScraper {
                             let pegarFinalMagnet = htmlfinal.indexOf('"', pegarIniciomagnet);
                             let pegarMagnetFinal = htmlfinal.substring(pegarIniciomagnet, pegarFinalMagnet);
                             magnetOficial = pegarMagnetFinal;
-                            console.log("o que tem lá: ", magnetOficial);
+                            logger.debug("o que tem lá: ", magnetOficial);
                         }
                         catch (e) {
                             logger.error('[BLUDV] erro no fluxo do protetor', {
@@ -388,17 +412,17 @@ class BludvScraper {
                         break;
                     const contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio);
                     let acharIdiomaContexto = (0, TechnicalWords_1.extrairIdioma)(contextoEntreMagnets);
-                    console.log("Ver se idioma tá correto: ", acharIdiomaContexto);
+                    logger.debug("Ver se idioma tá correto: ", acharIdiomaContexto);
                     if (acharIdiomaContexto === "desconhecido") {
                         const idiomaDoPost = (0, TechnicalWords_1.extrairIdioma)(postHtmlFinal ?? '');
                         acharIdiomaContexto = idiomaDoPost;
                     }
                     const chamarDetectorQualidade = qualityDetector_js_1.QualityDetector.getInstance();
                     let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets);
-                    console.log("Verificar qualidade Certa: ", qualidadeFinal);
+                    logger.debug("Verificar qualidade Certa: ", qualidadeFinal);
                     let acharSize = (0, TechnicalWords_1.extrairTamanhoMagnets)(contextoEntreMagnets);
-                    console.log("Ver o tamanhho que ele extraiu: ", acharSize);
-                    console.log('Posição do magnet', acharMagnet);
+                    logger.debug("Ver o tamanhho que ele extraiu: ", acharSize);
+                    logger.debug('Posição do magnet', acharMagnet);
                     magnetsEContexto.push({
                         magnet: acharMagnet.replace(/&amp;/g, '&'),
                         contexto: contextoEntreMagnets,
@@ -420,7 +444,7 @@ class BludvScraper {
                     });
                     posicao = fim;
                 }
-                console.log("magnetsirados: ", magnetsEContexto);
+                logger.debug("magnetsirados: ", magnetsEContexto);
             }
             return magnetsEContexto;
         }
@@ -436,11 +460,3 @@ class BludvScraper {
     }
 }
 exports.BludvScraper = BludvScraper;
-const testarArquivo = new BludvScraper();
-(async () => {
-    console.log('--- 1ª chamada ---');
-    await testarArquivo.search('Mickey 17', 'movie', undefined, 2025, [
-        "Mickey 17",
-        'Mickey 17'
-    ], 'tt12299608', undefined, undefined);
-})();
