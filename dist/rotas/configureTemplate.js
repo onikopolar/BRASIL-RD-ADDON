@@ -1,15 +1,12 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.configureTemplate = void 0;
-const logger_js_1 = require("../utils/logger.js");
-const protegerUrl_js_1 = require("../utils/protegerUrl.js");
-const logger = new logger_js_1.Logger('ConfigureTemplate');
-const configureTemplate = (manifest, apiKey) => {
+import { Logger } from '../utils/logger.js';
+import { protegerUrl } from '../utils/protegerUrl.js';
+const logger = new Logger('ConfigureTemplate');
+export const configureTemplate = (manifest, apiKey) => {
     const background = manifest.background || 'https://dl.strem.io/addon-background.jpg';
     const logo = manifest.logo || 'https://dl.strem.io/addon-logo.png';
     const configKey = manifest.config?.[0]?.key || 'apiKey';
     const initialApiKey = apiKey?.trim() || '';
-    let urlProtegida = (0, protegerUrl_js_1.protegerUrl)(initialApiKey);
+    let urlProtegida = protegerUrl(initialApiKey);
     return `<!DOCTYPE html>
     <html>
     <head>
@@ -303,5 +300,4 @@ const configureTemplate = (manifest, apiKey) => {
     </body>
     </html>`;
 };
-exports.configureTemplate = configureTemplate;
 logger.info('ConfigureTemplate v2.7.0 carregado - Suporte a Stremio e Nuvio com deep link');

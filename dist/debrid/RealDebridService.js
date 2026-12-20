@@ -1,19 +1,13 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.TorboxService = void 0;
-const axios_1 = __importDefault(require("axios"));
-const index_js_1 = require("../config/index.js");
-const logger_js_1 = require("../utils/logger.js");
-const StaticResponseService_js_1 = require("../stream/StaticResponseService.js");
-const StreamStatusException_js_1 = require("../stream/StreamStatusException.js");
-const episodeMatcher_js_1 = require("../titulos/episodeMatcher.js");
-const magnetHelper_js_1 = require("../magnet/magnetHelper.js");
-const TechnicalWords_js_1 = require("../titulos/TechnicalWords.js");
-const qualityDetector_js_1 = require("../lib/qualityDetector.js");
-class TorboxService {
+import axios from 'axios';
+import { config } from '../config/index.js';
+import { Logger } from '../utils/logger.js';
+import { StaticResponseService, StaticResponse } from '../stream/StaticResponseService.js';
+import { StreamStatusException } from '../stream/StreamStatusException.js';
+import { EpisodeMatcher } from '../titulos/episodeMatcher.js';
+import { analisarMagnet } from '../magnet/magnetHelper.js';
+import { normalizarTexto, extrairAno } from '../titulos/TechnicalWords.js';
+import { QualityDetector } from '../lib/qualityDetector.js';
+export class TorboxService {
     static getInstance(baseUrl) {
         if (!TorboxService.instance) {
             TorboxService.instance = new TorboxService(baseUrl);
@@ -30,11 +24,11 @@ class TorboxService {
             '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v',
             '.mpg', '.mpeg', '.3gp', '.ts', '.mts', '.m2ts', '.vob'
         ];
-        this.episodeMatcher = episodeMatcher_js_1.EpisodeMatcher.getInstance();
-        this.qualityDetector = qualityDetector_js_1.QualityDetector.getInstance();
+        this.episodeMatcher = EpisodeMatcher.getInstance();
+        this.qualityDetector = QualityDetector.getInstance();
         this.titleCache = new Map();
-        this.logger = new logger_js_1.Logger('TorboxService');
-        this.staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
+        this.logger = new Logger('TorboxService');
+        this.staticResponseService = new StaticResponseService(baseUrl);
     }
     setStaticResponseBaseUrl(baseUrl) {
         this.staticResponseService.setBaseUrl(baseUrl);
@@ -53,9 +47,9 @@ class TorboxService {
         if (!apiKey || apiKey.trim().length === 0) {
             throw new Error('Torbox API Key is required');
         }
-        const client = axios_1.default.create({
-            baseURL: index_js_1.config.torbox.baseUrl,
-            timeout: index_js_1.config.torbox.timeout || 30000,
+        const client = axios.create({
+            baseURL: config.torbox.baseUrl,
+            timeout: config.torbox.timeout || 30000,
             headers: {
                 'Authorization': `Bearer ${apiKey}`,
                 'Content-Type': 'application/json'
@@ -66,7 +60,7 @@ class TorboxService {
             const status = error.response?.status;
             const errorMessage = errorData?.detail || errorData?.error || error.message;
             if (status === 503) {
-                throw new StreamStatusException_js_1.StreamStatusException(StaticResponseService_js_1.StaticResponse.FAILED_DOWNLOAD, 'error', undefined, 'Torbox indisponível no momento');
+                throw new StreamStatusException(StaticResponse.FAILED_DOWNLOAD, 'error', undefined, 'Torbox indisponível no momento');
             }
             if (status === 401 || status === 403) {
                 const authErr = new Error('Torbox authentication failed: Invalid or expired API token');
@@ -84,7 +78,7 @@ class TorboxService {
     async addMagnet(magnetLink, apiKey) {
         this.validateMagnetLink(magnetLink);
         const client = this.createHttpClient(apiKey);
-        const dadosMagnet = await (0, magnetHelper_js_1.analisarMagnet)(magnetLink);
+        const dadosMagnet = await analisarMagnet(magnetLink);
         const hash = dadosMagnet?.infoHash?.toLowerCase() || 'unknown';
         const nome = dadosMagnet?.nome || this.titleCache.get(hash)?.[0] || '';
         this.logger.debug('addMagnet: início', { magnetHash: hash, nome });
@@ -121,7 +115,7 @@ class TorboxService {
             throw new Error('Formato de resposta inválido do createtorrent: ' + JSON.stringify(response.data));
         }
         catch (error) {
-            if (error instanceof StreamStatusException_js_1.StreamStatusException)
+            if (error instanceof StreamStatusException)
                 throw error;
             const msg = error instanceof Error ? error.message : '';
             if (/already queued/i.test(msg)) {
@@ -178,7 +172,7 @@ class TorboxService {
             throw new Error('Torrent não encontrado no Torbox');
         }
         catch (error) {
-            if (error instanceof StreamStatusException_js_1.StreamStatusException)
+            if (error instanceof StreamStatusException)
                 throw error;
             this.logger.error('Falha ao obter info do torrent', { torrentId, message: error.message });
             throw error;
@@ -263,11 +257,11 @@ class TorboxService {
             const staticResponse = this.staticResponseService.getResponseForTorboxStatus(info.download_state);
             if (staticResponse) {
                 this.logger.debug('getStreamLinkForTorrent: status não ready', { status: info.download_state, staticResponse });
-                throw new StreamStatusException_js_1.StreamStatusException(staticResponse, info.download_state, Math.round(info.progress * 100), `Status: ${info.download_state}`);
+                throw new StreamStatusException(staticResponse, info.download_state, Math.round(info.progress * 100), `Status: ${info.download_state}`);
             }
             if (!this.isReadyStatus(info.download_state)) {
                 this.logger.debug('getStreamLinkForTorrent: ainda baixando', { status: info.download_state, progress: info.progress });
-                throw new StreamStatusException_js_1.StreamStatusException(StaticResponseService_js_1.StaticResponse.DOWNLOADING, info.download_state, Math.round(info.progress * 100), 'Aguardando download');
+                throw new StreamStatusException(StaticResponse.DOWNLOADING, info.download_state, Math.round(info.progress * 100), 'Aguardando download');
             }
             const files = info.files || [];
             const minSize = (targetSeason !== undefined) ? 5 * 1024 * 1024 : 10 * 1024 * 1024;
@@ -305,7 +299,7 @@ class TorboxService {
                         alvo: `${targetSeason}x${targetEpisode}`,
                         candidatos: candidateFiles.map(f => f.name.split(/[\\/]/).pop()).slice(0, 10),
                     });
-                    throw new StreamStatusException_js_1.StreamStatusException(StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED, info.download_state, 100, `Nenhum arquivo do episódio ${targetSeason}x${targetEpisode} encontrado no torrent`);
+                    throw new StreamStatusException(StaticResponse.FAILED_UNEXPECTED, info.download_state, 100, `Nenhum arquivo do episódio ${targetSeason}x${targetEpisode} encontrado no torrent`);
                 }
                 candidateFiles = episodeFiles;
             }
@@ -411,14 +405,14 @@ class TorboxService {
             });
             if (!bestFile) {
                 this.logger.error('Nenhum arquivo de vídeo encontrado após avaliação');
-                throw new StreamStatusException_js_1.StreamStatusException(StaticResponseService_js_1.StaticResponse.FAILED_RAR, info.download_state, 100, 'Nenhum arquivo de vídeo encontrado');
+                throw new StreamStatusException(StaticResponse.FAILED_RAR, info.download_state, 100, 'Nenhum arquivo de vídeo encontrado');
             }
             const link = this.buildStreamPermalink(torrentId, bestFile.id, apiKey);
             this.logger.info('Link de stream gerado', { torrentId, fileId: bestFile.id, link });
             return link;
         }
         catch (error) {
-            if (error instanceof StreamStatusException_js_1.StreamStatusException)
+            if (error instanceof StreamStatusException)
                 throw error;
             this.logger.error('Falha ao obter stream', { torrentId, error: error.message });
             return null;
@@ -443,7 +437,7 @@ class TorboxService {
             return t || null;
         }
         catch (error) {
-            if (error instanceof StreamStatusException_js_1.StreamStatusException)
+            if (error instanceof StreamStatusException)
                 throw error;
             this.logger.error('Falha ao buscar torrent existente', { magnetHash: magnetHash.substring(0, 16), error: error.message });
             return null;
@@ -484,7 +478,7 @@ class TorboxService {
             }
         }
         catch (error) {
-            if (error instanceof StreamStatusException_js_1.StreamStatusException)
+            if (error instanceof StreamStatusException)
                 throw error;
             this.logger.error('processTorrent: erro geral', { magnetHash: hashLower.substring(0, 16), error: error.message });
             return { added: false, ready: false, status: 'error' };
@@ -499,7 +493,7 @@ class TorboxService {
         let bestSegmentScore = -1;
         let bestSegmentDetails = null;
         const tokenize = (texto) => {
-            const normalized = (0, TechnicalWords_js_1.normalizarTexto)(texto);
+            const normalized = normalizarTexto(texto);
             return normalized
                 .split(' ')
                 .filter(w => w.length > 2 || /^\d+$/.test(w));
@@ -507,13 +501,13 @@ class TorboxService {
         for (let i = segments.length - 1; i >= 0; i--) {
             const seg = segments[i];
             this.logger.debug(`   Avaliando segmento [índice ${i}]: "${seg}"`);
-            const segNormalized = (0, TechnicalWords_js_1.normalizarTexto)(seg);
-            const segYears = (0, TechnicalWords_js_1.extrairAno)(seg) || [];
+            const segNormalized = normalizarTexto(seg);
+            const segYears = extrairAno(seg) || [];
             const segTokens = tokenize(seg);
             this.logger.debug(`      Normalizado: "${segNormalized}", anos: [${segYears.join(', ')}], tokens: [${segTokens.join(', ')}]`);
             for (const title of targetTitles) {
-                const titleNormalized = (0, TechnicalWords_js_1.normalizarTexto)(title);
-                const titleYears = (0, TechnicalWords_js_1.extrairAno)(title) || [];
+                const titleNormalized = normalizarTexto(title);
+                const titleYears = extrairAno(title) || [];
                 const titleTokens = tokenize(title);
                 this.logger.debug(`      Comparando com título alvo: "${title}" (normalizado: "${titleNormalized}", anos: [${titleYears.join(', ')}], tokens: [${titleTokens.join(', ')}])`);
                 let wordScore = 0;
@@ -558,10 +552,10 @@ class TorboxService {
             this.logger.debug('   Nenhum segmento adequado, usando fallback no basename');
             bestSegment = basename;
             const fileTokens = tokenize(bestSegment);
-            const fileYears = (0, TechnicalWords_js_1.extrairAno)(bestSegment) || [];
+            const fileYears = extrairAno(bestSegment) || [];
             let maxScore = 0;
             for (const title of targetTitles) {
-                const titleYears = (0, TechnicalWords_js_1.extrairAno)(title) || [];
+                const titleYears = extrairAno(title) || [];
                 if (fileYears.length > 0 && titleYears.length > 0) {
                     const hasCommonYear = titleYears.some(ty => fileYears.includes(ty));
                     if (!hasCommonYear) {
@@ -610,7 +604,7 @@ class TorboxService {
             }
             catch (error) {
                 lastError = error;
-                if (error instanceof StreamStatusException_js_1.StreamStatusException)
+                if (error instanceof StreamStatusException)
                     throw error;
                 const classified = error;
                 if (classified.nonRetryable) {
@@ -646,13 +640,12 @@ class TorboxService {
             throw new Error('Torrent ID obrigatório');
     }
     async extrairMagnetHash(link) {
-        const dados = await (0, magnetHelper_js_1.analisarMagnet)(link);
+        const dados = await analisarMagnet(link);
         return dados ? dados.infoHash : 'unknown';
     }
     delay(ms) {
         return new Promise(resolve => setTimeout(resolve, ms));
     }
 }
-exports.TorboxService = TorboxService;
 TorboxService.instance = null;
 TorboxService.queuedTorrentCache = new Map();

@@ -1,7 +1,4 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.getStatusMessage = getStatusMessage;
-function getStatusMessage(status, progress) {
+export function getStatusMessage(status, progress) {
     const messages = {
         'completed': 'Conteúdo pronto para assistir',
         'cached': 'Conteúdo em cache — pronto para assistir',

@@ -1,62 +1,23 @@
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.BludvScraper = void 0;
-const dns_1 = __importDefault(require("dns"));
-const https_1 = __importDefault(require("https"));
-const tls_1 = __importDefault(require("tls"));
-const playwright_1 = require("playwright");
-const cheerio = __importStar(require("cheerio"));
-const axios_1 = __importDefault(require("axios"));
-const TechnicalWords_1 = require("../../titulos/TechnicalWords");
-const qualityDetector_js_1 = require("../../lib/qualityDetector.js");
-const logger_js_1 = require("../../utils/logger.js");
-const logger = new logger_js_1.Logger('BLUDV');
-dns_1.default.setServers(['8.8.8.8', '1.1.1.1']);
-class DnsAgent extends https_1.default.Agent {
+import dns from 'dns';
+import https from 'https';
+import tls from 'tls';
+import { chromium } from 'playwright';
+import * as cheerio from 'cheerio';
+import axios from 'axios';
+import { extrairAno, extrairIdioma, extrairRangeEpisodios, extrairTamanhoMagnets, isCollectionTitle } from '../../titulos/TechnicalWords.js';
+import { QualityDetector } from '../../lib/qualityDetector.js';
+import { Logger } from '../../utils/logger.js';
+const logger = new Logger('BLUDV');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+class DnsAgent extends https.Agent {
     createConnection(options, callback) {
         const nomedoHost = options.hostname || options.host || '';
-        dns_1.default.resolve4(nomedoHost, function (err, endereco) {
+        dns.resolve4(nomedoHost, function (err, endereco) {
             if (err)
                 return callback(err);
             if (endereco[0]) {
                 const ip = endereco[0];
-                const socket = tls_1.default.connect({
+                const socket = tls.connect({
                     host: ip,
                     port: options.port || 443,
                     servername: nomedoHost,
@@ -76,7 +37,7 @@ class DnsAgent extends https_1.default.Agent {
 const dnsAgent = new DnsAgent();
 let querysParadas = new Map();
 const tempoDefinidoMS = 30 * 60 * 1000;
-class BludvScraper {
+export class BludvScraper {
     async search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType, targetEpisodio) {
         logger.info(`[BLUDV] search: "${query}" (${type}) imdb=${imdbId ?? '-'} S${targetSeason ?? '-'}E${targetEpisodio ?? '-'} ano=${targetYear ?? '-'} queries=${searchQueries?.length ?? 0}`);
         let magnetsEContexto = [];
@@ -98,7 +59,7 @@ class BludvScraper {
                 let arrayDasQuerys = deixarTudoMinusculo.split(" ");
                 let urlCompleta = urlBaseBludv + encodeURIComponent(queryOriginal);
                 logger.debug(urlCompleta);
-                const baixarUrlDaPagina = await axios_1.default.get(urlCompleta);
+                const baixarUrlDaPagina = await axios.get(urlCompleta);
                 let verHtmlPagina = await baixarUrlDaPagina.data;
                 let $ = cheerio.load(baixarUrlDaPagina.data);
                 let achouAlgoNestaQuery = false;
@@ -106,7 +67,7 @@ class BludvScraper {
                     let link = $(elemento).find('a').eq(0).attr('href');
                     logger.debug("Ver o link: ", link);
                     let verCollction = $(elemento).find('a').eq(0).text();
-                    let coleçãoDetectada = (0, TechnicalWords_1.isCollectionTitle)(verCollction, type);
+                    let coleçãoDetectada = isCollectionTitle(verCollction, type);
                     const textoDoLink = $(elemento).text();
                     let imdbPost = $(elemento).find(".bp-imdb a").attr('href');
                     logger.debug("Imdb do post é esse aqui: ", imdbPost, "mas o imdb pedido foi esse: ", imdbId);
@@ -133,7 +94,7 @@ class BludvScraper {
                         else {
                             let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
                             logger.debug("Texto do ano no article: ", anoDoPost);
-                            let anos = (0, TechnicalWords_1.extrairAno)(anoDoPost);
+                            let anos = extrairAno(anoDoPost);
                             logger.debug("Anos extraídos do article: ", anos);
                             if (anos !== undefined) {
                                 let anoMinimo = Math.min(...anos);
@@ -165,11 +126,8 @@ class BludvScraper {
                 }
             }
             logger.debug("ENTROU NO FOR! ENTROU NO POST!!");
-            logger.debug("ENTROU NO FOR! ENTROU NO POST!!");
             for (let links of linksDosPosts) {
-                let pegarAxios = await axios_1.default.get(links, { httpsAgent: dnsAgent });
-                const analisarOAxios = await pegarAxios.data;
-                let baixarHTML = await axios_1.default.get(links, { httpsAgent: dnsAgent });
+                let baixarHTML = await axios.get(links, { httpsAgent: dnsAgent });
                 let posicao = 0;
                 logger.debug('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
                 let postHtmlFinal = undefined;
@@ -196,7 +154,7 @@ class BludvScraper {
                     tituloOriginalPost = tituloPost;
                 }
                 logger.debug(tituloOriginalPost);
-                let ehColecao = tituloOriginalPost !== undefined && (0, TechnicalWords_1.isCollectionTitle)(tituloOriginalPost, type);
+                let ehColecao = tituloOriginalPost !== undefined && isCollectionTitle(tituloOriginalPost, type);
                 const textoPagina = cheerio.load(baixarHTML.data)('body').text();
                 let anoPostOriginal;
                 let acharInicioAno = textoPagina.indexOf("Lançamento:");
@@ -205,7 +163,7 @@ class BludvScraper {
                 }
                 else {
                     let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
-                    let anos = (0, TechnicalWords_1.extrairAno)(anoDoPost);
+                    let anos = extrairAno(anoDoPost);
                     if (anos !== undefined) {
                         let anoMinimo = Math.min(...anos);
                         let anoMaximo = Math.max(...anos);
@@ -253,6 +211,7 @@ class BludvScraper {
                 }
                 let episodioCorreto;
                 let episodioSalvoAtual;
+                let seasonCorreto;
                 while (true) {
                     let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv3.', posicao);
                     let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
@@ -274,11 +233,24 @@ class BludvScraper {
                         posicao = rangeLegendaAtual.fim;
                         continue;
                     }
-                    let verificarEpisodioCerto = (0, TechnicalWords_1.extrairRangeEpisodios)(acharContextoEpisodio);
+                    let verificarEpisodioCerto = extrairRangeEpisodios(acharContextoEpisodio);
                     if (verificarEpisodioCerto !== null) {
                         episodioSalvoAtual = verificarEpisodioCerto;
                     }
                     const rangeAtivo = verificarEpisodioCerto ?? episodioSalvoAtual;
+                    if (rangeAtivo === undefined) {
+                        seasonCorreto = undefined;
+                    }
+                    else if (targetSeason !== undefined && rangeAtivo.seasonStart > 0 && rangeAtivo.seasonStart !== targetSeason) {
+                        posicao = fim;
+                        continue;
+                    }
+                    else if (rangeAtivo.seasonStart > 0) {
+                        seasonCorreto = rangeAtivo.seasonStart;
+                    }
+                    else {
+                        seasonCorreto = targetSeason;
+                    }
                     if (rangeAtivo === undefined) {
                         episodioCorreto = undefined;
                     }
@@ -301,7 +273,7 @@ class BludvScraper {
                         let magnetOficial;
                         let esperaONavegadorAbrir;
                         try {
-                            esperaONavegadorAbrir = await playwright_1.chromium.launch({
+                            esperaONavegadorAbrir = await chromium.launch({
                                 headless: true,
                                 args: ['--headless=new', '--disable-gpu', '--no-sandbox']
                             });
@@ -411,16 +383,16 @@ class BludvScraper {
                     if (inicio < 0)
                         break;
                     const contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio);
-                    let acharIdiomaContexto = (0, TechnicalWords_1.extrairIdioma)(contextoEntreMagnets);
+                    let acharIdiomaContexto = extrairIdioma(contextoEntreMagnets);
                     logger.debug("Ver se idioma tá correto: ", acharIdiomaContexto);
                     if (acharIdiomaContexto === "desconhecido") {
-                        const idiomaDoPost = (0, TechnicalWords_1.extrairIdioma)(postHtmlFinal ?? '');
+                        const idiomaDoPost = extrairIdioma(postHtmlFinal ?? '');
                         acharIdiomaContexto = idiomaDoPost;
                     }
-                    const chamarDetectorQualidade = qualityDetector_js_1.QualityDetector.getInstance();
+                    const chamarDetectorQualidade = QualityDetector.getInstance();
                     let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets);
                     logger.debug("Verificar qualidade Certa: ", qualidadeFinal);
-                    let acharSize = (0, TechnicalWords_1.extrairTamanhoMagnets)(contextoEntreMagnets);
+                    let acharSize = extrairTamanhoMagnets(contextoEntreMagnets);
                     logger.debug("Ver o tamanhho que ele extraiu: ", acharSize);
                     logger.debug('Posição do magnet', acharMagnet);
                     magnetsEContexto.push({
@@ -429,6 +401,7 @@ class BludvScraper {
                         size: acharSize ?? 'N/A',
                         quality: qualidadeFinal,
                         episode: episodioCorreto,
+                        season: seasonCorreto,
                         provider: "Bludv",
                         language: acharIdiomaContexto,
                         seeders: 0,
@@ -459,4 +432,3 @@ class BludvScraper {
         }
     }
 }
-exports.BludvScraper = BludvScraper;

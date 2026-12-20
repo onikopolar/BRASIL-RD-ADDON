@@ -1,7 +1,9 @@
-import { addonBuilder, getRouter } from 'stremio-addon-sdk';
 import { StreamHandler } from '../stream/StreamHandler.js';
 import { Logger } from '../utils/logger.js';
 import { StreamRequest } from '../types/index.js';
+
+import stremioAddonSdk from 'stremio-addon-sdk';
+const { addonBuilder, getRouter } = stremioAddonSdk;
 
 const logger = new Logger('StreamHandlerBuilder');
 

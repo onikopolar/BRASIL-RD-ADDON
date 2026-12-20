@@ -1,43 +1,40 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-require("dotenv/config");
-const dns_1 = __importDefault(require("dns"));
-dns_1.default.setServers(['8.8.8.8', '1.1.1.1']);
-const express_1 = __importDefault(require("express"));
-const cors_1 = __importDefault(require("cors"));
-const path_1 = __importDefault(require("path"));
-const models_js_1 = require("./database/models.js");
-const manifest_js_1 = require("./rotas/manifest.js");
-const configureTemplate_js_1 = require("./rotas/configureTemplate.js");
-const streamHandlerBuilder_js_1 = require("./rotas/streamHandlerBuilder.js");
-const basicRoutes_js_1 = require("./rotas/basicRoutes.js");
-const resolveRoutes_js_1 = require("./rotas/resolveRoutes.js");
-const staticRoutes_js_1 = require("./rotas/staticRoutes.js");
-const serverFunctions_js_1 = require("./rotas/serverFunctions.js");
-const logger_js_1 = require("./utils/logger.js");
-const clientInfo_js_1 = require("./middlewares/clientInfo.js");
-const rateLimit_js_1 = require("./middlewares/rateLimit.js");
-const MetricsService_js_1 = require("./catalogo/MetricsService.js");
-const ultraDebug_js_1 = require("./middlewares/ultraDebug.js");
-const etag_js_1 = require("./middlewares/etag.js");
-const CamCleanupService_js_1 = require("./services/scraper/CamCleanupService.js");
-const logger = new logger_js_1.Logger('Main');
-const app = (0, express_1.default)();
+import 'dotenv/config';
+import dns from 'dns';
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+import express from 'express';
+import cors from 'cors';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { sequelize } from './database/models.js';
+import { manifest } from './rotas/manifest.js';
+import { configureTemplate } from './rotas/configureTemplate.js';
+import { createStremioBuilder, getStremioRouter } from './rotas/streamHandlerBuilder.js';
+import { setupBasicRoutes } from './rotas/basicRoutes.js';
+import { setupResolveRoutes } from './rotas/resolveRoutes.js';
+import { setupStaticRoutes } from './rotas/staticRoutes.js';
+import { createServer } from './rotas/serverFunctions.js';
+import { Logger } from './utils/logger.js';
+import { clientInfoMiddleware } from './middlewares/clientInfo.js';
+import { createRateLimiter, torrentioRateLimiter } from './middlewares/rateLimit.js';
+import { metricsService } from './catalogo/MetricsService.js';
+import { ultraDebugMiddleware, manifestDebugMiddleware, configureDebugMiddleware } from './middlewares/ultraDebug.js';
+import { etagMiddleware } from './middlewares/etag.js';
+import { CamCleanupService } from './services/scraper/CamCleanupService.js';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const logger = new Logger('Main');
+const app = express();
 app.set('trust proxy', 1);
-app.use((0, cors_1.default)({
+app.use(cors({
     origin: '*',
     methods: ['GET', 'POST', 'OPTIONS'],
     allowedHeaders: ['Content-Type', 'Authorization', 'Accept'],
     exposedHeaders: ['Content-Length', 'X-Request-ID']
 }));
-app.use(express_1.default.json());
-app.use((0, ultraDebug_js_1.ultraDebugMiddleware)());
-app.use((0, clientInfo_js_1.clientInfoMiddleware)());
-app.use(MetricsService_js_1.metricsService.httpMetricsMiddleware());
-app.use((0, rateLimit_js_1.createRateLimiter)());
+app.use(express.json());
+app.use(ultraDebugMiddleware());
+app.use(clientInfoMiddleware());
+app.use(metricsService.httpMetricsMiddleware());
+app.use(createRateLimiter());
 function interceptorTorrentio(req, res, next) {
     if (req.path.includes('/realdebrid=')) {
         req._torrentioHandled = true;
@@ -45,18 +42,18 @@ function interceptorTorrentio(req, res, next) {
     next();
 }
 app.use(interceptorTorrentio);
-app.get('/metrics', MetricsService_js_1.metricsService.metricsRoute());
-const videosPath = path_1.default.join(__dirname, 'videos');
-app.use('/videos', express_1.default.static(videosPath));
-app.use('/static/videos', express_1.default.static(videosPath));
+app.get('/metrics', metricsService.metricsRoute());
+const videosPath = path.join(__dirname, 'videos');
+app.use('/videos', express.static(videosPath));
+app.use('/static/videos', express.static(videosPath));
 async function initializeDatabase() {
     try {
         let syncOptions = {};
         if (process.env.NODE_ENV === 'development') {
             syncOptions = { alter: true };
         }
-        await models_js_1.sequelize.sync(syncOptions);
-        await models_js_1.sequelize.authenticate();
+        await sequelize.sync(syncOptions);
+        await sequelize.authenticate();
     }
     catch (error) {
         let mensagemErro = 'Erro desconhecido';
@@ -88,12 +85,12 @@ function cacheECorsBasicos(req, res, next) {
     next();
 }
 app.use(cacheECorsBasicos);
-app.use((0, etag_js_1.etagMiddleware)({
+app.use(etagMiddleware({
     excludePaths: ['/resolve'],
     defaultMaxAge: 300,
 }));
 function sendManifest(req, res, loggerName, extraLog = {}) {
-    const ultraLogger = new logger_js_1.Logger(loggerName);
+    const ultraLogger = new Logger(loggerName);
     const apiKey = req.params.apiKey;
     const quality = req.params.quality;
     let apiKeyPreview = 'NONE';
@@ -104,9 +101,9 @@ function sendManifest(req, res, loggerName, extraLog = {}) {
         requestId: req._ultraDebugId,
         apiKeyPreview: apiKeyPreview,
         apiKeyLength: apiKey?.length || 0,
-        manifestId: manifest_js_1.manifest.id,
+        manifestId: manifest.id,
         quality: quality,
-        manifestVersion: manifest_js_1.manifest.version,
+        manifestVersion: manifest.version,
         host: req.get('host'),
         origin: req.get('origin'),
         userAgent: req.get('user-agent')?.substring(0, 80),
@@ -115,17 +112,17 @@ function sendManifest(req, res, loggerName, extraLog = {}) {
     res.setHeader('Cache-Control', 'max-age=86400, public');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, X-Request-ID, ETag');
-    res.json(manifest_js_1.manifest);
+    res.json(manifest);
 }
 function sendConfigure(req, res, loggerName, extraLog = {}) {
-    const ultraLogger = new logger_js_1.Logger(loggerName);
+    const ultraLogger = new Logger(loggerName);
     const apiKey = req.params.apiKey || '';
     ultraLogger.info('CONFIGURE solicitado', {
         requestId: req._ultraDebugId,
         apiKeyPresent: !!apiKey,
         apiKeyLength: apiKey?.length || 0,
-        manifestVersion: manifest_js_1.manifest.version,
-        manifestId: manifest_js_1.manifest.id,
+        manifestVersion: manifest.version,
+        manifestId: manifest.id,
         host: req.get('host'),
         protocol: req.protocol,
         origin: req.get('origin'),
@@ -134,34 +131,34 @@ function sendConfigure(req, res, loggerName, extraLog = {}) {
     res.setHeader('Cache-Control', 'max-age=3600, public');
     res.setHeader('content-type', 'text/html');
     res.setHeader('Access-Control-Allow-Origin', '*');
-    res.end((0, configureTemplate_js_1.configureTemplate)(manifest_js_1.manifest, apiKey));
+    res.end(configureTemplate(manifest, apiKey));
 }
 function rotaManifestPadrao(req, res) {
     sendManifest(req, res, 'SDK-MANIFEST');
 }
-app.get('/manifest.json', (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestPadrao);
+app.get('/manifest.json', manifestDebugMiddleware(), rotaManifestPadrao);
 function rotaManifestTorbox(req, res) {
     sendManifest(req, res, 'TORBOX-MANIFEST');
 }
-app.get('/torbox=:apiKey/qualidade=:quality/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestTorbox);
-app.get('/torbox=:apiKey/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestTorbox);
+app.get('/torbox=:apiKey/qualidade=:quality/manifest.json', torrentioRateLimiter, manifestDebugMiddleware(), rotaManifestTorbox);
+app.get('/torbox=:apiKey/manifest.json', torrentioRateLimiter, manifestDebugMiddleware(), rotaManifestTorbox);
 function rotaManifestRealDebrid(req, res) {
     sendManifest(req, res, 'RD-MANIFEST');
 }
-app.get('/realdebrid=:apiKey/manifest.json', rateLimit_js_1.torrentioRateLimiter, (0, ultraDebug_js_1.manifestDebugMiddleware)(), rotaManifestRealDebrid);
+app.get('/realdebrid=:apiKey/manifest.json', torrentioRateLimiter, manifestDebugMiddleware(), rotaManifestRealDebrid);
 function rotaConfigurePadrao(req, res) {
     sendConfigure(req, res, 'SDK-CONFIGURE');
 }
-app.get('/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigurePadrao);
+app.get('/configure', configureDebugMiddleware(), rotaConfigurePadrao);
 function rotaConfigureTorbox(req, res) {
     sendConfigure(req, res, 'NUVIO-CONFIGURE');
 }
-app.get('/torbox=:apiKey/qualidade=:quality/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigureTorbox);
-app.get('/torbox=:apiKey/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigureTorbox);
+app.get('/torbox=:apiKey/qualidade=:quality/configure', configureDebugMiddleware(), rotaConfigureTorbox);
+app.get('/torbox=:apiKey/configure', configureDebugMiddleware(), rotaConfigureTorbox);
 function rotaConfigureRealDebrid(req, res) {
     sendConfigure(req, res, 'NUVIO-CONFIGURE-RD');
 }
-app.get('/realdebrid=:apiKey/configure', (0, ultraDebug_js_1.configureDebugMiddleware)(), rotaConfigureRealDebrid);
+app.get('/realdebrid=:apiKey/configure', configureDebugMiddleware(), rotaConfigureRealDebrid);
 function resumirStream(s) {
     const provider = (s.title || '').match(/⚙️\s*([^\n]+)/)?.[1] || '?';
     const quality = s.behaviorHints?.streamQuality || '?';
@@ -169,7 +166,7 @@ function resumirStream(s) {
     return `${provider} ${quality} | ${name}`;
 }
 async function rotaStreamTorbox(req, res) {
-    const ultraLogger = new logger_js_1.Logger('STREAM-TORBOX');
+    const ultraLogger = new Logger('STREAM-TORBOX');
     const { apiKey, type, id, quality } = req.params;
     const decodedId = decodeURIComponent(id);
     const requestId = req._ultraDebugId || 'no-id';
@@ -288,7 +285,7 @@ async function rotaStreamTorbox(req, res) {
                     quality = 'HD';
                 }
             }
-            MetricsService_js_1.metricsService.recordStreamReturned(type, quality);
+            metricsService.recordStreamReturned(type, quality);
         }
         return res.json(result);
     }
@@ -309,8 +306,8 @@ async function rotaStreamTorbox(req, res) {
         return res.json({ streams: [] });
     }
 }
-app.get('/torbox=:apiKey/qualidade=:quality/stream/:type/:id.json', rateLimit_js_1.torrentioRateLimiter, rotaStreamTorbox);
-app.get('/torbox=:apiKey/stream/:type/:id.json', rateLimit_js_1.torrentioRateLimiter, rotaStreamTorbox);
+app.get('/torbox=:apiKey/qualidade=:quality/stream/:type/:id.json', torrentioRateLimiter, rotaStreamTorbox);
+app.get('/torbox=:apiKey/stream/:type/:id.json', torrentioRateLimiter, rotaStreamTorbox);
 function pularSeJaTratadoPeloTorrentio(req, res, next) {
     if (req._torrentioHandled) {
         return next('route');
@@ -319,7 +316,7 @@ function pularSeJaTratadoPeloTorrentio(req, res, next) {
 }
 app.use(pularSeJaTratadoPeloTorrentio);
 function logarRotasDoSdk(req, res, next) {
-    const sdkLogger = new logger_js_1.Logger('SDK-Router');
+    const sdkLogger = new Logger('SDK-Router');
     const sdkPaths = ['/manifest.json', '/stream/', '/configure'];
     let isSdkPath = false;
     for (let i = 0; i < sdkPaths.length; i++) {
@@ -344,21 +341,21 @@ function logarRotasDoSdk(req, res, next) {
 app.use(logarRotasDoSdk);
 async function startServer() {
     try {
-        const startupLogger = new logger_js_1.Logger('Startup');
+        const startupLogger = new Logger('Startup');
         startupLogger.info(`BRASIL RD Addon starting on port ${process.env.PORT || 7000}`);
         await initializeDatabase();
-        (0, basicRoutes_js_1.setupBasicRoutes)(app, manifest_js_1.manifest);
-        (0, resolveRoutes_js_1.setupResolveRoutes)(app);
-        (0, staticRoutes_js_1.setupStaticRoutes)(app);
-        const builder = (0, streamHandlerBuilder_js_1.createStremioBuilder)(manifest_js_1.manifest);
-        const stremioRouter = (0, streamHandlerBuilder_js_1.getStremioRouter)(builder);
+        setupBasicRoutes(app, manifest);
+        setupResolveRoutes(app);
+        setupStaticRoutes(app);
+        const builder = createStremioBuilder(manifest);
+        const stremioRouter = getStremioRouter(builder);
         app.use(stremioRouter);
         let port = 7000;
         if (process.env.PORT) {
             port = parseInt(process.env.PORT);
         }
-        (0, serverFunctions_js_1.createServer)(app, port);
-        CamCleanupService_js_1.CamCleanupService.getInstance().start();
+        createServer(app, port);
+        CamCleanupService.getInstance().start();
     }
     catch (error) {
         let mensagemErro = 'Erro desconhecido';

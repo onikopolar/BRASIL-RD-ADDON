@@ -1,6 +1,11 @@
-const { spawnSync } = require('child_process');
+import { spawnSync } from 'child_process';
+import { createRequire } from 'module';
+import { fileURLToPath } from 'url';
+
+const require = createRequire(import.meta.url);
 const fs = require('fs-extra');
 const path = require('path');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 function buildTypeScript() {
     console.log('Iniciando build do TypeScript...');

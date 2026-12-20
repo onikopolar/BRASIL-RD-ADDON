@@ -1,17 +1,14 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.TitleFilter = void 0;
-const logger_js_1 = require("../utils/logger.js");
-const SimilarityCalculator_js_1 = require("./SimilarityCalculator.js");
-const LanguageDetector_js_1 = require("./LanguageDetector.js");
-const episodeMatcher_js_1 = require("./episodeMatcher.js");
-const TechnicalWords_js_1 = require("./TechnicalWords.js");
-class TitleFilter {
+import { Logger } from '../utils/logger.js';
+import { SimilarityCalculator } from './SimilarityCalculator.js';
+import { LanguageDetector } from './LanguageDetector.js';
+import { EpisodeMatcher } from './episodeMatcher.js';
+import { extrairRangeEpisodios, extrairAno, isCollectionTitle, temporadaAlvoNoRange } from './TechnicalWords.js';
+export class TitleFilter {
     constructor() {
-        this.logger = new logger_js_1.Logger('TitleFilter');
-        this.similarityCalculator = SimilarityCalculator_js_1.SimilarityCalculator.getInstance();
-        this.languageDetector = LanguageDetector_js_1.LanguageDetector.getInstance();
-        this.episodeMatcher = episodeMatcher_js_1.EpisodeMatcher.getInstance();
+        this.logger = new Logger('TitleFilter');
+        this.similarityCalculator = SimilarityCalculator.getInstance();
+        this.languageDetector = LanguageDetector.getInstance();
+        this.episodeMatcher = EpisodeMatcher.getInstance();
     }
     static getInstance() {
         if (!TitleFilter.instance)
@@ -19,7 +16,7 @@ class TitleFilter {
         return TitleFilter.instance;
     }
     extrairMetadados(titulo) {
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(titulo);
+        const range = extrairRangeEpisodios(titulo);
         const isCompleteSeason = range
             ? (range.seasonStart > 0 && range.episodeStart === 0 && range.episodeEnd === 0)
             : this.episodeMatcher.ehPackTemporadaCompleta(titulo);
@@ -41,21 +38,21 @@ class TitleFilter {
         try {
             const metadados = this.extrairMetadados(tituloTorrent);
             const tituloParaRange = tituloTorrent || htmlTitle || tituloParaIdioma;
-            let range = tituloParaRange ? (0, TechnicalWords_js_1.extrairRangeEpisodios)(tituloParaRange) : null;
+            let range = tituloParaRange ? extrairRangeEpisodios(tituloParaRange) : null;
             if (!range && htmlTitle) {
-                range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(htmlTitle);
+                range = extrairRangeEpisodios(htmlTitle);
             }
             if (!range && tituloParaIdioma) {
-                range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(tituloParaIdioma);
+                range = extrairRangeEpisodios(tituloParaIdioma);
             }
-            const anoDoTitulo = (0, TechnicalWords_js_1.extrairAno)(tituloTorrent)?.[0];
-            const anoDoTituloParaIdioma = tituloParaIdioma ? (0, TechnicalWords_js_1.extrairAno)(tituloParaIdioma)?.[0] : undefined;
+            const anoDoTitulo = extrairAno(tituloTorrent)?.[0];
+            const anoDoTituloParaIdioma = tituloParaIdioma ? extrairAno(tituloParaIdioma)?.[0] : undefined;
             const anoTorrent = anoDoScraper || anoDoTitulo || anoDoTituloParaIdioma;
-            const isCollection = (0, TechnicalWords_js_1.isCollectionTitle)(tituloTorrent);
-            const yearsDoTitulo = (0, TechnicalWords_js_1.extrairAno)(tituloTorrent);
+            const isCollection = isCollectionTitle(tituloTorrent);
+            const yearsDoTitulo = extrairAno(tituloTorrent);
             const yearsEfetivos = (years && years.length > 0) ? years : yearsDoTitulo;
             if (temporadaAlvo !== undefined) {
-                if (range && range.seasonStart > 0 && !(0, TechnicalWords_js_1.temporadaAlvoNoRange)(range, temporadaAlvo)) {
+                if (range && range.seasonStart > 0 && !temporadaAlvoNoRange(range, temporadaAlvo)) {
                     return {
                         matches: false,
                         similarity: 0,
@@ -98,7 +95,7 @@ class TitleFilter {
                         reason: 'Coleção sem títulos TMDB para comparar'
                     };
                 }
-                const comparacao = this.similarityCalculator.compararComTitulos(titulosComparar, tituloTorrent, SimilarityCalculator_js_1.SimilarityCalculator.THRESHOLD_PRE_FILTRO);
+                const comparacao = this.similarityCalculator.compararComTitulos(titulosComparar, tituloTorrent, SimilarityCalculator.THRESHOLD_PRE_FILTRO);
                 if (!comparacao.match) {
                     return {
                         matches: false,
@@ -150,7 +147,7 @@ class TitleFilter {
                 }
             }
             if (range && temporadaAlvo !== undefined) {
-                const dentro = (0, TechnicalWords_js_1.temporadaAlvoNoRange)(range, temporadaAlvo);
+                const dentro = temporadaAlvoNoRange(range, temporadaAlvo);
                 if (!dentro) {
                     return {
                         matches: false,
@@ -200,4 +197,3 @@ class TitleFilter {
         }
     }
 }
-exports.TitleFilter = TitleFilter;

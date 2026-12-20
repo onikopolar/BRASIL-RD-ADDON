@@ -1,11 +1,8 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.EpisodeMatcher = void 0;
-const TechnicalWords_js_1 = require("./TechnicalWords.js");
+import { extrairRangeEpisodios, normalizarTexto } from './TechnicalWords.js';
 function compararNumeros(a, b) {
     return a - b;
 }
-class EpisodeMatcher {
+export class EpisodeMatcher {
     constructor() {
         this.extensoesVideo = new Set([
             '.mkv', '.mp4', '.avi', '.webm', '.mov', '.wmv', '.flv', '.ts', '.m4v',
@@ -22,7 +19,7 @@ class EpisodeMatcher {
             return false;
         }
         const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(nomeArquivo);
+        const range = extrairRangeEpisodios(nomeArquivo);
         return (range !== null &&
             range.seasonStart === temporadaAlvo &&
             range.episodeStart === episodioAlvo &&
@@ -41,7 +38,7 @@ class EpisodeMatcher {
                 }
             }
             if (epData) {
-                const nomeArquivo = (0, TechnicalWords_js_1.normalizarTexto)(this.extrairNomeArquivo(caminhoCompleto)
+                const nomeArquivo = normalizarTexto(this.extrairNomeArquivo(caminhoCompleto)
                     .toLowerCase()
                     .replace(/\.[^.]+$/, ''));
                 const candidatos = [epData.namePt, epData.nameEn];
@@ -49,7 +46,7 @@ class EpisodeMatcher {
                 for (let i = 0; i < candidatos.length; i++) {
                     const candidato = candidatos[i];
                     if (candidato) {
-                        nomesNormalizados.push((0, TechnicalWords_js_1.normalizarTexto)(candidato));
+                        nomesNormalizados.push(normalizarTexto(candidato));
                     }
                 }
                 for (let i = 0; i < nomesNormalizados.length; i++) {
@@ -72,7 +69,7 @@ class EpisodeMatcher {
     }
     arquivoPertenceAoEpisodioAbsoluto(caminhoCompleto, temporadaAlvo, episodioAlvo, seasonEpisodeCounts) {
         const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(nomeArquivo);
+        const range = extrairRangeEpisodios(nomeArquivo);
         if (!range) {
             return false;
         }
@@ -99,7 +96,7 @@ class EpisodeMatcher {
         return bate;
     }
     extractEpisodeInfo(filename) {
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(filename);
+        const range = extrairRangeEpisodios(filename);
         if (range && range.seasonStart > 0 && range.episodeStart > 0) {
             return {
                 season: range.seasonStart,
@@ -123,33 +120,33 @@ class EpisodeMatcher {
         };
     }
     extractSeasonFromTitle(title) {
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(title);
+        const range = extrairRangeEpisodios(title);
         if (range && range.seasonStart > 0) {
             return range.seasonStart;
         }
         return null;
     }
     temIndicadorTemporada(titulo) {
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(titulo);
+        const range = extrairRangeEpisodios(titulo);
         if (range && range.seasonStart > 0) {
             return true;
         }
-        const lower = (0, TechnicalWords_js_1.normalizarTexto)(titulo);
+        const lower = normalizarTexto(titulo);
         return /temporada|season|\btemp\b|\btodas as temporadas\b/i.test(lower);
     }
     temIndicadorEpisodio(titulo) {
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(titulo);
+        const range = extrairRangeEpisodios(titulo);
         if (range && range.episodeStart > 0) {
             return true;
         }
-        const lower = (0, TechnicalWords_js_1.normalizarTexto)(titulo);
+        const lower = normalizarTexto(titulo);
         return /epis[oó]dio|\be\d{1,3}\b|episode/i.test(lower);
     }
     ehPackTemporadaCompleta(titulo) {
         return this.temIndicadorTemporada(titulo) && !this.temIndicadorEpisodio(titulo);
     }
     temMultiplosEpisodios(titulo) {
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(titulo);
+        const range = extrairRangeEpisodios(titulo);
         if (range && range.episodeStart > 0 && range.episodeEnd > range.episodeStart) {
             return { temMultiplos: true, episodioInicio: range.episodeStart, episodioFim: range.episodeEnd };
         }
@@ -159,7 +156,7 @@ class EpisodeMatcher {
         if (this.ehPackTemporadaCompleta(tituloTorrent)) {
             return { compativel: true, motivo: 'Pack de temporada (sem episódio específico)' };
         }
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(tituloTorrent);
+        const range = extrairRangeEpisodios(tituloTorrent);
         if (range && range.episodeStart > 0 && range.episodeEnd > 0) {
             if (episodioAlvo >= range.episodeStart && episodioAlvo <= range.episodeEnd) {
                 return { compativel: true, motivo: `Episódio ${episodioAlvo} no range ${range.episodeStart}-${range.episodeEnd}` };
@@ -196,4 +193,3 @@ class EpisodeMatcher {
         return path;
     }
 }
-exports.EpisodeMatcher = EpisodeMatcher;

@@ -1,7 +1,4 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.config = void 0;
-exports.config = {
+export const config = {
     torbox: {
         apiKey: process.env.TORBOX_API_KEY || '',
         baseUrl: 'https://api.torbox.app/v1/api',

@@ -1,7 +1,3 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.analisarMagnet = analisarMagnet;
-exports.gerarUrlResolve = gerarUrlResolve;
 let analisadorTorrent = null;
 async function carregarAnalisador() {
     if (!analisadorTorrent) {
@@ -10,7 +6,7 @@ async function carregarAnalisador() {
     }
     return analisadorTorrent;
 }
-async function analisarMagnet(magnet) {
+export async function analisarMagnet(magnet) {
     try {
         const analisador = await carregarAnalisador();
         const resultado = await analisador(magnet);
@@ -26,7 +22,7 @@ async function analisarMagnet(magnet) {
         return null;
     }
 }
-async function gerarUrlResolve(magnet, chaveApi, nomeArquivo = 'video.mkv', indiceArquivo = 0, tipo, temporada, episodio, qualidade) {
+export async function gerarUrlResolve(magnet, chaveApi, nomeArquivo = 'video.mkv', indiceArquivo = 0, tipo, temporada, episodio, qualidade) {
     const dados = await analisarMagnet(magnet);
     if (!dados) {
         throw new Error('Nao foi possivel extrair infoHash do magnet');

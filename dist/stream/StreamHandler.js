@@ -1,22 +1,19 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.StreamHandler = void 0;
-const RealDebridService_js_1 = require("../debrid/RealDebridService.js");
-const CacheService_js_1 = require("../debrid/CacheService.js");
-const logger_js_1 = require("../utils/logger.js");
-const sequelize_1 = require("sequelize");
-const models_js_1 = require("../database/models.js");
-const qualityDetector_js_1 = require("../lib/qualityDetector.js");
-const catalogProvider_js_1 = require("../catalogo/catalogProvider.js");
-const streamFormatter_js_1 = require("../stream/streamFormatter.js");
-const StaticResponseService_js_1 = require("./StaticResponseService.js");
-const StreamStatusException_js_1 = require("./StreamStatusException.js");
-const TechnicalWords_js_1 = require("../titulos/TechnicalWords.js");
-const filtroQualidadeStream_js_1 = require("../lib/filtroQualidadeStream.js");
-const LEGENDADO_REGEX = new RegExp('\\b(' + TechnicalWords_js_1.INDICADORES_INTERNACIONAL_TORRENTS
+import { TorboxService } from '../debrid/RealDebridService.js';
+import { CacheService } from '../debrid/CacheService.js';
+import { Logger } from '../utils/logger.js';
+import { Op } from 'sequelize';
+import { Torrent } from '../database/models.js';
+import { QualityDetector } from '../lib/qualityDetector.js';
+import { CatalogProvider } from '../catalogo/catalogProvider.js';
+import { StreamFormatter } from '../stream/streamFormatter.js';
+import { StaticResponseService, StaticResponse } from './StaticResponseService.js';
+import { StreamStatusException } from './StreamStatusException.js';
+import { INDICADORES_INTERNACIONAL_TORRENTS } from '../titulos/TechnicalWords.js';
+import { verificarQualidade } from '../lib/filtroQualidadeStream.js';
+const LEGENDADO_REGEX = new RegExp('\\b(' + INDICADORES_INTERNACIONAL_TORRENTS
     .filter(w => /^leg/i.test(w))
     .join('|') + ')\\b', 'i');
-class StreamHandler {
+export class StreamHandler {
     constructor(baseUrl) {
         this.seedsCheckedAt = new Map();
         this.SEEDS_TTL_SUCESSO = 60 * 60 * 1000;
@@ -31,13 +28,13 @@ class StreamHandler {
             duplicatesRemoved: 0,
             servedInformativeStreams: 0
         };
-        this.torboxService = RealDebridService_js_1.TorboxService.getInstance(baseUrl);
-        this.cacheService = new CacheService_js_1.CacheService();
-        this.logger = new logger_js_1.Logger('StreamHandler');
-        this.staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
-        this.qualityDetector = qualityDetector_js_1.QualityDetector.getInstance();
-        this.streamFormatter = streamFormatter_js_1.StreamFormatter.getInstance();
-        this.catalogProvider = new catalogProvider_js_1.CatalogProvider();
+        this.torboxService = TorboxService.getInstance(baseUrl);
+        this.cacheService = new CacheService();
+        this.logger = new Logger('StreamHandler');
+        this.staticResponseService = new StaticResponseService(baseUrl);
+        this.qualityDetector = QualityDetector.getInstance();
+        this.streamFormatter = StreamFormatter.getInstance();
+        this.catalogProvider = new CatalogProvider();
     }
     static getInstance(baseUrl) {
         if (!StreamHandler.instance) {
@@ -114,12 +111,12 @@ class StreamHandler {
                 requestId,
                 error: error instanceof Error ? error.message : 'Erro desconhecido'
             });
-            if (error instanceof StreamStatusException_js_1.StreamStatusException) {
+            if (error instanceof StreamStatusException) {
                 const informativeStream = this.createInformativeStreamFromException(error, requestId);
                 this.stats.servedInformativeStreams++;
                 return { streams: [informativeStream] };
             }
-            const errorStream = this.staticResponseService.createInformativeStream(StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED, requestId);
+            const errorStream = this.staticResponseService.createInformativeStream(StaticResponse.FAILED_UNEXPECTED, requestId);
             return { streams: [this.convertToStreamFormat(errorStream)] };
         }
     }
@@ -166,7 +163,7 @@ class StreamHandler {
                         erros++;
                     }
                     else if (seeds > 0) {
-                        await models_js_1.Torrent.update({ seeders: seeds }, { where: { infoHash: hash } }).catch(() => { });
+                        await Torrent.update({ seeders: seeds }, { where: { infoHash: hash } }).catch(() => { });
                         atualizados++;
                         this.seedsCheckedAt.set(hash, { ts: Date.now(), sucesso: true });
                     }
@@ -237,11 +234,11 @@ class StreamHandler {
                     processingTime: Date.now() - startTime
                 };
             const where = {
-                [sequelize_1.Op.or]: [
+                [Op.or]: [
                     { imdbId },
                     {
                         imdbIds: {
-                            [sequelize_1.Op.contains]: imdbId
+                            [Op.contains]: imdbId
                         }
                     },
                 ],
@@ -251,41 +248,41 @@ class StreamHandler {
                 if (seasonMatch) {
                     const season = parseInt(seasonMatch[1]);
                     const episode = parseInt(seasonMatch[2]);
-                    where[sequelize_1.Op.and] = [
+                    where[Op.and] = [
                         {
-                            [sequelize_1.Op.or]: [
+                            [Op.or]: [
                                 { imdbSeason: null },
                                 {
-                                    [sequelize_1.Op.and]: [
-                                        { imdbSeason: { [sequelize_1.Op.lte]: season } },
-                                        { imdbSeasonEnd: { [sequelize_1.Op.gte]: season } },
+                                    [Op.and]: [
+                                        { imdbSeason: { [Op.lte]: season } },
+                                        { imdbSeasonEnd: { [Op.gte]: season } },
                                     ],
                                 },
                             ],
                         },
                         {
-                            [sequelize_1.Op.or]: [
+                            [Op.or]: [
                                 { imdbEpisodeStart: null },
                                 { imdbEpisodeEnd: null },
                                 {
-                                    imdbEpisodeStart: { [sequelize_1.Op.lte]: episode },
-                                    imdbEpisodeEnd: { [sequelize_1.Op.gte]: episode },
+                                    imdbEpisodeStart: { [Op.lte]: episode },
+                                    imdbEpisodeEnd: { [Op.gte]: episode },
                                 },
                             ],
                         },
                     ];
                 }
             }
-            const totalNoBanco = await models_js_1.Torrent.count({ where });
+            const totalNoBanco = await Torrent.count({ where });
             console.log('TotalNoBanco:', totalNoBanco);
             const filtrarQualidades = request.config?.quality;
             if (filtrarQualidades && filtrarQualidades.every(function (item) {
-                const resultadoItem = (0, filtroQualidadeStream_js_1.verificarQualidade)(item);
+                const resultadoItem = verificarQualidade(item);
                 return resultadoItem;
             })) {
                 where.qualidade = [...filtrarQualidades, 'HD'];
             }
-            const torrents = await models_js_1.Torrent.findAll({
+            const torrents = await Torrent.findAll({
                 where,
                 limit: request.type === 'movie' ? 20 : 30,
                 order: [['seeders', 'DESC']],
@@ -383,4 +380,3 @@ class StreamHandler {
         };
     }
 }
-exports.StreamHandler = StreamHandler;

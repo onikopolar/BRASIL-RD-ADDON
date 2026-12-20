@@ -1,14 +1,12 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.getStremioRouter = exports.createStremioBuilder = void 0;
-const stremio_addon_sdk_1 = require("stremio-addon-sdk");
-const StreamHandler_js_1 = require("../stream/StreamHandler.js");
-const logger_js_1 = require("../utils/logger.js");
-const logger = new logger_js_1.Logger('StreamHandlerBuilder');
-const createStremioBuilder = (manifest) => {
-    const builder = new stremio_addon_sdk_1.addonBuilder(manifest);
+import { StreamHandler } from '../stream/StreamHandler.js';
+import { Logger } from '../utils/logger.js';
+import stremioAddonSdk from 'stremio-addon-sdk';
+const { addonBuilder, getRouter } = stremioAddonSdk;
+const logger = new Logger('StreamHandlerBuilder');
+export const createStremioBuilder = (manifest) => {
+    const builder = new addonBuilder(manifest);
     builder.defineStreamHandler(async (args) => {
-        const sdkLogger = new logger_js_1.Logger('SDK-STREAM');
+        const sdkLogger = new Logger('SDK-STREAM');
         sdkLogger.info('═══════════════════════════════════════', {});
         sdkLogger.info(' STREMIO SDK chamou defineStreamHandler', {
             type: args.type,
@@ -89,7 +87,7 @@ const createStremioBuilder = (manifest) => {
             }
         };
         try {
-            const streamHandler = StreamHandler_js_1.StreamHandler.getInstance();
+            const streamHandler = StreamHandler.getInstance();
             const result = await streamHandler.handleStreamRequest(streamRequest);
             sdkLogger.info(' SDK STREAM HANDLER retornou', {
                 totalStreams: result.streams?.length || 0,
@@ -112,8 +110,6 @@ const createStremioBuilder = (manifest) => {
     });
     return builder;
 };
-exports.createStremioBuilder = createStremioBuilder;
-const getStremioRouter = (builder) => {
-    return (0, stremio_addon_sdk_1.getRouter)(builder.getInterface());
+export const getStremioRouter = (builder) => {
+    return getRouter(builder.getInterface());
 };
-exports.getStremioRouter = getStremioRouter;

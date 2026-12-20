@@ -1,9 +1,6 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.RdTorrentCacheService = void 0;
-const logger_js_1 = require("../utils/logger.js");
-const MetricsService_js_1 = require("../catalogo/MetricsService.js");
-class RdTorrentCacheService {
+import { Logger } from '../utils/logger.js';
+import { metricsService } from '../catalogo/MetricsService.js';
+export class RdTorrentCacheService {
     constructor() {
         this.torrentCache = new Map();
         this.streamLinkCache = new Map();
@@ -14,7 +11,7 @@ class RdTorrentCacheService {
         this.processingLocks = new Map();
         this.cleanupTimer = null;
         this.CLEANUP_INTERVAL_MS = 5 * 60 * 1000;
-        this.logger = new logger_js_1.Logger('RdTorrentCacheService');
+        this.logger = new Logger('RdTorrentCacheService');
         this.startCleanupTimer();
         this.logger.debug('RdTorrentCacheService ready');
     }
@@ -43,7 +40,7 @@ class RdTorrentCacheService {
         return Date.now() - cachedAt > ttl;
     }
     updateCacheMetrics() {
-        MetricsService_js_1.metricsService.setCacheSize(this.torrentCache.size + this.streamLinkCache.size);
+        metricsService.setCacheSize(this.torrentCache.size + this.streamLinkCache.size);
     }
     async getTorrentId(magnetHash, apiKey, torboxService) {
         const cacheKey = this.getTorrentCacheKey(magnetHash, apiKey);
@@ -237,4 +234,3 @@ class RdTorrentCacheService {
         };
     }
 }
-exports.RdTorrentCacheService = RdTorrentCacheService;

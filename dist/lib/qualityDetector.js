@@ -1,7 +1,4 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.QualityDetector = void 0;
-class QualityDetector {
+export class QualityDetector {
     constructor() {
         this.explicitResolutionPatterns = [
             {
@@ -192,4 +189,3 @@ class QualityDetector {
         }
     }
 }
-exports.QualityDetector = QualityDetector;

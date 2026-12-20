@@ -1,57 +1,18 @@
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.getTmdbTitlesViaHtml = getTmdbTitlesViaHtml;
-const axios_1 = __importDefault(require("axios"));
-const cheerio = __importStar(require("cheerio"));
-const dns_1 = __importDefault(require("dns"));
-const https_1 = __importDefault(require("https"));
-const tls_1 = __importDefault(require("tls"));
-const logger_js_1 = require("../utils/logger.js");
-const logger = new logger_js_1.Logger('TmdbHtmlScraper');
-dns_1.default.setServers(['8.8.8.8', '1.1.1.1']);
-class DnsAgent extends https_1.default.Agent {
+import axios from 'axios';
+import * as cheerio from 'cheerio';
+import dns from 'dns';
+import https from 'https';
+import tls from 'tls';
+import { Logger } from '../utils/logger.js';
+const logger = new Logger('TmdbHtmlScraper');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+class DnsAgent extends https.Agent {
     createConnection(options, cb) {
         const hostname = options.hostname || options.host || '';
-        dns_1.default.resolve4(hostname, (err, addresses) => {
+        dns.resolve4(hostname, (err, addresses) => {
             if (err)
                 return cb(err);
-            const sock = tls_1.default.connect({ host: addresses[0], port: options.port || 443, servername: hostname, rejectUnauthorized: false }, () => cb(null, sock));
+            const sock = tls.connect({ host: addresses[0], port: options.port || 443, servername: hostname, rejectUnauthorized: false }, () => cb(null, sock));
             sock.on('error', cb);
         });
         return undefined;
@@ -59,7 +20,7 @@ class DnsAgent extends https_1.default.Agent {
 }
 const dnsAgent = new DnsAgent({ keepAlive: true });
 const dnsLookup = (hostname, _opts, cb) => {
-    dns_1.default.resolve4(hostname, (err, addresses) => {
+    dns.resolve4(hostname, (err, addresses) => {
         if (err)
             return cb(err);
         cb(null, addresses[0], 4);
@@ -106,7 +67,7 @@ async function getTmdbViaFindEndpoint(imdbId) {
     try {
         const apiKey = process.env.TMDB_API_KEY;
         if (apiKey) {
-            const resp = await axios_1.default.get(`https://api.themoviedb.org/3/find/${imdbId}`, {
+            const resp = await axios.get(`https://api.themoviedb.org/3/find/${imdbId}`, {
                 params: { api_key: apiKey, external_source: 'imdb_id', language: 'pt-BR' },
                 timeout: 10000,
                 headers: { 'User-Agent': 'BrasilRD/1.0' },
@@ -172,7 +133,7 @@ async function getCinemetaTitle(imdbId) {
     for (const tipo of ['series', 'movie']) {
         try {
             const url = `https://v3-cinemeta.strem.io/meta/${tipo}/${imdbId}.json`;
-            const res = await retryAxios(() => axios_1.default.get(url, {
+            const res = await retryAxios(() => axios.get(url, {
                 timeout: 10000,
                 headers: { 'User-Agent': 'BrasilRD/1.0' },
             }), 3, 1000);
@@ -194,7 +155,7 @@ async function getCinemetaTitle(imdbId) {
 async function searchTmdbHtmlAll(query) {
     try {
         const searchUrl = `https://www.themoviedb.org/search?query=${encodeURIComponent(query)}`;
-        const res = await axios_1.default.get(searchUrl, axiosConfig);
+        const res = await axios.get(searchUrl, axiosConfig);
         const $ = cheerio.load(res.data);
         const results = [];
         $('a[href]').each((_i, el) => {
@@ -239,8 +200,8 @@ async function scrapeTmdbPage(tmdbUrl) {
         const urlPt = tmdbUrl.includes('?') ? `${tmdbUrl}&language=pt-BR` : `${tmdbUrl}?language=pt-BR`;
         const urlEn = tmdbUrl.includes('?') ? `${tmdbUrl}&language=en-US` : `${tmdbUrl}?language=en-US`;
         const [resPt, resEn] = await Promise.all([
-            axios_1.default.get(urlPt, axiosConfig),
-            axios_1.default.get(urlEn, axiosConfigEn).catch(() => null),
+            axios.get(urlPt, axiosConfig),
+            axios.get(urlEn, axiosConfigEn).catch(() => null),
         ]);
         const $pt = cheerio.load(resPt.data);
         const $en = resEn ? cheerio.load(resEn.data) : null;
@@ -269,7 +230,7 @@ async function scrapeTmdbPage(tmdbUrl) {
         return null;
     }
 }
-async function getTmdbTitlesViaHtml(imdbId) {
+export async function getTmdbTitlesViaHtml(imdbId) {
     const startTime = Date.now();
     try {
         const imdbData = await getCinemetaTitle(imdbId);

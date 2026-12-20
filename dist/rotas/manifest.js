@@ -1,10 +1,9 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.manifest = void 0;
-const package_json_1 = require("../../package.json");
-exports.manifest = {
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { version: versaoProjeto } = require('../../package.json');
+export const manifest = {
     id: 'org.brasilrd.addon',
-    version: package_json_1.version,
+    version: versaoProjeto,
     name: 'BrasilRD',
     description: 'Addon brasileiro com suporte ao Torbox',
     logo: `${process.env.BASE_URL || 'http://localhost:7000'}/videos/logo.png`,

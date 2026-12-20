@@ -1,24 +1,16 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.getSSLOptions = getSSLOptions;
-exports.logServerStart = logServerStart;
-exports.createServer = createServer;
-const https_1 = __importDefault(require("https"));
-const fs_1 = __importDefault(require("fs"));
-const logger_js_1 = require("../utils/logger.js");
-const logger = new logger_js_1.Logger('Server');
-function getSSLOptions() {
+import https from 'https';
+import fs from 'fs';
+import { Logger } from '../utils/logger.js';
+const logger = new Logger('Server');
+export function getSSLOptions() {
     try {
         const privateKeyPath = process.env.SSL_PRIVATE_KEY;
         const certificatePath = process.env.SSL_CERTIFICATE;
         if (privateKeyPath && certificatePath &&
-            fs_1.default.existsSync(privateKeyPath) && fs_1.default.existsSync(certificatePath)) {
+            fs.existsSync(privateKeyPath) && fs.existsSync(certificatePath)) {
             return {
-                key: fs_1.default.readFileSync(privateKeyPath),
-                cert: fs_1.default.readFileSync(certificatePath)
+                key: fs.readFileSync(privateKeyPath),
+                cert: fs.readFileSync(certificatePath)
             };
         }
         return null;
@@ -30,7 +22,7 @@ function getSSLOptions() {
         return null;
     }
 }
-function logServerStart(port, httpsEnabled) {
+export function logServerStart(port, httpsEnabled) {
     const protocol = httpsEnabled ? 'https' : 'http';
     logger.info('Brasil RD Addon iniciado', {
         port,
@@ -38,10 +30,10 @@ function logServerStart(port, httpsEnabled) {
         httpsEnabled
     });
 }
-function createServer(app, port) {
+export function createServer(app, port) {
     const sslOptions = getSSLOptions();
     if (sslOptions) {
-        const httpsServer = https_1.default.createServer(sslOptions, app);
+        const httpsServer = https.createServer(sslOptions, app);
         httpsServer.listen(port, '0.0.0.0', () => {
             logServerStart(port, true);
         });

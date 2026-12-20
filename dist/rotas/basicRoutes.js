@@ -1,11 +1,8 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.setupBasicRoutes = void 0;
-const CacheService_js_1 = require("../debrid/CacheService.js");
-const logger_js_1 = require("../utils/logger.js");
-const logger = new logger_js_1.Logger('Routes');
-const cacheService = new CacheService_js_1.CacheService();
-const setupBasicRoutes = (app, manifest) => {
+import { CacheService } from '../debrid/CacheService.js';
+import { Logger } from '../utils/logger.js';
+const logger = new Logger('Routes');
+const cacheService = new CacheService();
+export const setupBasicRoutes = (app, manifest) => {
     logger.info('BasicRoutes v2.1.0 configurado - Suporte Web Auth');
     app.get('/health', (req, res) => {
         logger.debug('Health check solicitado', { ip: req.ip });
@@ -42,7 +39,7 @@ const setupBasicRoutes = (app, manifest) => {
         });
     });
     app.post('/api/auth', async (req, res) => {
-        const authLogger = new logger_js_1.Logger('AUTH');
+        const authLogger = new Logger('AUTH');
         authLogger.info('═══════════════════════════════════════', {});
         authLogger.info(' SOLICITAÇÃO DE AUTENTICAÇÃO WEB', {
             requestId: req._ultraDebugId,
@@ -161,5 +158,4 @@ const setupBasicRoutes = (app, manifest) => {
         });
     });
 };
-exports.setupBasicRoutes = setupBasicRoutes;
 logger.info('BasicRoutes v2.1.0 exportado - Sistema Web Auth pronto');

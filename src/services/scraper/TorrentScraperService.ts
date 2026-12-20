@@ -7,7 +7,7 @@ import { ImdbScraperService } from '../../catalogo/ImdbScraperService.js';
 import { WordPressScraper } from './wordpressScraper.js';
 import { BludvScraper } from './bludvOficial.js';
 import { searchStarck } from './starckScraper.js';
-import { searchHdr } from './hdrScraper.js';
+import { searchHDR } from './hdrScraper.js';
 import { extrairRangeEpisodios, TipoConteudo } from '../../titulos/TechnicalWords.js';
 
 const logger = new Logger('TorrentScraperService');
@@ -80,12 +80,14 @@ export class TorrentScraperService {
   private readonly tmdbScraper: ImdbScraperService;
   private readonly wpScraper: WordPressScraper;
   private readonly bludvScraper: BludvScraper;
+  private readonly hdrScraper: searchHDR;
 
   constructor(tmdbScraper?: ImdbScraperService) {
     this.qualityDetector = QualityDetector.getInstance();
     this.tmdbScraper = tmdbScraper || ImdbScraperService.getInstance();
     this.wpScraper = new WordPressScraper();
     this.bludvScraper = new BludvScraper();
+    this.hdrScraper = new searchHDR();
   }
 
   async searchTorrents(
@@ -123,12 +125,12 @@ export class TorrentScraperService {
         }),
         this.runScraper('Starck', isScraperAtivo('starck'), async () => {
           const raw = await searchStarck(query, type, targetSeason, searchQueries, undefined, undefined, mediaType);
-          const deduped = dedupBy(raw, r => r.infoHash);
+          const deduped = dedupBy(raw, r => r.magnet);
           return mapAndFilter(deduped, r => this.mapStarckResult(r, type));
         }),
         this.runScraper('HDR', isScraperAtivo('hdr'), async () => {
-          const raw = await searchHdr(query, type, targetSeason, searchQueries, targetYear, imdbId, mediaType);
-          const deduped = dedupBy(raw, r => r.infoHash);
+          const raw = await this.hdrScraper.search(query, type, targetSeason, targetYear, searchQueries, imdbId, mediaType, targetEpisodio);
+          const deduped = dedupBy(raw, r => r.magnet);
           return mapAndFilter(deduped, r => this.mapHdrResult(r, type));
         }),
       ]);
@@ -297,7 +299,7 @@ export class TorrentScraperService {
       title: string;
       htmlTitle?: string;
       magnet: string;
-      infoHash: string;
+      infoHash?: string;
       seeders: number;
       size: string;
       language: string;
@@ -305,7 +307,7 @@ export class TorrentScraperService {
       year?: number;
       canonicalName?: string;
       imdbConfirmed?: boolean;
-      season?: number;
+      season?: number | string;
       episode?: number;
     },
     type: 'movie' | 'series'
@@ -318,7 +320,14 @@ export class TorrentScraperService {
     const magnetName = r.canonicalName || dnDoMagnet || r.title;
     const quality = this.qualityDetector.extractQualityFromFilename(magnetName);
     const range = extrairRangeEpisodios(magnetName);
-    const season = r.season ?? range?.seasonStart ?? undefined;
+    const seasonFromScraper = typeof r.season === 'number'
+      ? r.season
+      : r.season?.trim()
+        ? Number.parseInt(r.season, 10)
+        : undefined;
+    const season = Number.isFinite(seasonFromScraper)
+      ? seasonFromScraper
+      : range?.seasonStart ?? undefined;
     const episode = r.episode ?? (range && range.episodeStart > 0 ? range.episodeStart : undefined);
     const language = r.language ? this.mapHdrLanguage(r.language) : 'desconhecido';
 

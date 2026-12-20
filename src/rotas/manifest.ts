@@ -1,7 +1,9 @@
 // Manifest do Addon Brasil RD
 // Versao sincronizada automaticamente com package.json
 
-import { version as versaoProjeto } from '../../package.json';
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const { version: versaoProjeto } = require('../../package.json');
 
 export const manifest = {
     id: 'org.brasilrd.addon',

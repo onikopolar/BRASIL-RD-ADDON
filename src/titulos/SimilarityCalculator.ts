@@ -101,11 +101,11 @@ export class SimilarityCalculator {
 
   // Checagem barata: alguma frase de busca aparece como substring no título, com boundary de palavra.
   preFiltroContem(frases: string[], tituloCandidato: string): ResultadoPreFiltro {
-    const t = normalizarTexto(tituloCandidato);
+    const t = this.removerNotacaoTemporada(normalizarTexto(tituloCandidato));
     if (!t) return { match: false, score: 0 };
 
     for (const frase of frases) {
-      const fn = normalizarTexto(frase);
+      const fn = this.removerNotacaoTemporada(normalizarTexto(frase));
       if (!fn) continue;
 
       const escaped = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -116,6 +116,25 @@ export class SimilarityCalculator {
     }
 
     return { match: false, score: 0 };
+  }
+
+  // Em vez de converter para "temporada N", remove a notação inteira.
+  // Assim "The Walking Dead 7ª Temporada" → "The Walking Dead"
+  // e "Rick.and.Morty.S04.1080p..." → "Rick.and.Morty.1080p..."
+  // O título sozinho casa; a temporada certa é validada no hdrScraper (rangeAtivo).
+  private removerNotacaoTemporada(texto: string): string {
+    return texto
+      .replace(/\bs\d{1,2}e\d{1,3}\b/gi, '')
+      .replace(/\bs\d{1,2}\b/gi, '')
+      .replace(/\bseason\s*\d{1,2}\b/gi, '')
+      .replace(/\b\d{1,2}\s*[ªa]?\s*temporada\b/gi, '')
+      .replace(/\btemporada\s*\d{1,2}\b/gi, '')
+      .replace(/\btemp\.?\s*\d{1,2}\b/gi, '')
+      .replace(/\bepis[oó]dio\s*\d{1,3}\b/gi, '')
+      .replace(/\bep\.?\s*\d{1,3}\b/gi, '')
+      .replace(/\be\d{1,3}\b/gi, '')
+      .replace(/\s+/g, ' ')
+      .trim();
   }
 
   compararComTitulos(

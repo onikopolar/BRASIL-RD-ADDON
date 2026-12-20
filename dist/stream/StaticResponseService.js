@@ -1,8 +1,5 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.StaticResponseService = exports.StaticResponse = void 0;
-const logger_js_1 = require("../utils/logger.js");
-var StaticResponse;
+import { Logger } from '../utils/logger.js';
+export var StaticResponse;
 (function (StaticResponse) {
     StaticResponse["DOWNLOADING"] = "downloading";
     StaticResponse["FAILED_DOWNLOAD"] = "failed_download";
@@ -14,10 +11,10 @@ var StaticResponse;
     StaticResponse["FAILED_INFRINGEMENT"] = "failed_infringement";
     StaticResponse["LIMITS_EXCEEDED"] = "limits_exceeded";
     StaticResponse["BLOCKED_ACCESS"] = "blocked_access";
-})(StaticResponse || (exports.StaticResponse = StaticResponse = {}));
-class StaticResponseService {
+})(StaticResponse || (StaticResponse = {}));
+export class StaticResponseService {
     constructor(baseUrl) {
-        this.logger = new logger_js_1.Logger('StaticResponseService');
+        this.logger = new Logger('StaticResponseService');
         this.baseUrl = baseUrl || this.getBaseUrl();
     }
     getBaseUrl() {
@@ -203,5 +200,4 @@ class StaticResponseService {
         });
     }
 }
-exports.StaticResponseService = StaticResponseService;
-exports.default = StaticResponseService;
+export default StaticResponseService;

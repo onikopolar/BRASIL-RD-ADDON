@@ -6,6 +6,7 @@ dns.setServers(['8.8.8.8', '1.1.1.1']);
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { sequelize } from './database/models.js';
 import { manifest } from './rotas/manifest.js';
 import { configureTemplate } from './rotas/configureTemplate.js';
@@ -21,6 +22,9 @@ import { metricsService } from './catalogo/MetricsService.js';
 import { ultraDebugMiddleware, manifestDebugMiddleware, configureDebugMiddleware } from './middlewares/ultraDebug.js';
 import { etagMiddleware } from './middlewares/etag.js';
 import { CamCleanupService } from './services/scraper/CamCleanupService.js';
+
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const logger = new Logger('Main');
 const app = express();

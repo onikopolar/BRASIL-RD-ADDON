@@ -2,6 +2,9 @@ import express from 'express';
 import path from 'path';
 import { Logger } from '../utils/logger.js';
 import { StaticResponseService, StaticResponse } from '../stream/StaticResponseService.js';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const logger = new Logger('StaticRoutes');
 

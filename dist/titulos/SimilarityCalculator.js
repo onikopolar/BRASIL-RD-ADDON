@@ -1,12 +1,9 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.SimilarityCalculator = void 0;
-const logger_js_1 = require("../utils/logger.js");
-const ImdbScraperService_js_1 = require("../catalogo/ImdbScraperService.js");
-const LanguageDetector_js_1 = require("./LanguageDetector.js");
-const TechnicalWords_js_1 = require("./TechnicalWords.js");
-const CacheService_js_1 = require("../debrid/CacheService.js");
-class SimilarityCalculator {
+import { Logger } from '../utils/logger.js';
+import { ImdbScraperService } from '../catalogo/ImdbScraperService.js';
+import { LanguageDetector } from './LanguageDetector.js';
+import { normalizarTexto, isCollectionTitle, extrairNumeroParte, getPotentialSequelNumbers, extrairRangeEpisodios, isTechnicalWord, COLLECTION_WORDS_FILMES } from './TechnicalWords.js';
+import { CacheService } from '../debrid/CacheService.js';
+export class SimilarityCalculator {
     static getInstance() {
         if (!SimilarityCalculator.instance) {
             SimilarityCalculator.instance = new SimilarityCalculator(undefined, true);
@@ -21,17 +18,17 @@ class SimilarityCalculator {
         this.EXTRAS_LEGITIMOS = /^(1080p|720p|480p|2160p|1440p|4k|x264|x265|h264|h265|hevc|dual|dublado|legendado|bluray|webrip|webdl|brrip|hdrip|dvdrip|remux)$/;
         this.REGEX_ANO = /^(19|20)\d{2}$/;
         this.REGEX_ORDINAL = /\b(\d{1,2})(?:th|st|nd|rd)\b/gi;
-        this.logger = new logger_js_1.Logger('SimilarityCalculator');
-        this.tmdbScraper = useTmdbScraper ? ImdbScraperService_js_1.ImdbScraperService.getInstance() : null;
-        this.languageDetector = LanguageDetector_js_1.LanguageDetector.getInstance();
-        this.resultCache = new CacheService_js_1.CacheService({ name: 'sim:result' });
-        this.tokenCache = new CacheService_js_1.CacheService({ name: 'sim:token' });
-        this.fuzzyCache = new CacheService_js_1.CacheService({ name: 'sim:fuzzy' });
-        this.tmdbLocalCache = new CacheService_js_1.CacheService({ name: 'sim:tmdb' });
+        this.logger = new Logger('SimilarityCalculator');
+        this.tmdbScraper = useTmdbScraper ? ImdbScraperService.getInstance() : null;
+        this.languageDetector = LanguageDetector.getInstance();
+        this.resultCache = new CacheService({ name: 'sim:result' });
+        this.tokenCache = new CacheService({ name: 'sim:token' });
+        this.fuzzyCache = new CacheService({ name: 'sim:fuzzy' });
+        this.tmdbLocalCache = new CacheService({ name: 'sim:tmdb' });
     }
     sequencias(texto) {
-        const base = (0, TechnicalWords_js_1.getPotentialSequelNumbers)(texto);
-        const normalizado = (0, TechnicalWords_js_1.normalizarTexto)(texto);
+        const base = getPotentialSequelNumbers(texto);
+        const normalizado = normalizarTexto(texto);
         const matches = normalizado.match(this.REGEX_ORDINAL) ?? [];
         const extras = [];
         for (const m of matches) {
@@ -43,11 +40,11 @@ class SimilarityCalculator {
         return extras.length > 0 ? [...base, ...extras] : base;
     }
     preFiltroContem(frases, tituloCandidato) {
-        const t = (0, TechnicalWords_js_1.normalizarTexto)(tituloCandidato);
+        const t = this.removerNotacaoTemporada(normalizarTexto(tituloCandidato));
         if (!t)
             return { match: false, score: 0 };
         for (const frase of frases) {
-            const fn = (0, TechnicalWords_js_1.normalizarTexto)(frase);
+            const fn = this.removerNotacaoTemporada(normalizarTexto(frase));
             if (!fn)
                 continue;
             const escaped = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -57,6 +54,20 @@ class SimilarityCalculator {
             }
         }
         return { match: false, score: 0 };
+    }
+    removerNotacaoTemporada(texto) {
+        return texto
+            .replace(/\bs\d{1,2}e\d{1,3}\b/gi, '')
+            .replace(/\bs\d{1,2}\b/gi, '')
+            .replace(/\bseason\s*\d{1,2}\b/gi, '')
+            .replace(/\b\d{1,2}\s*[ªa]?\s*temporada\b/gi, '')
+            .replace(/\btemporada\s*\d{1,2}\b/gi, '')
+            .replace(/\btemp\.?\s*\d{1,2}\b/gi, '')
+            .replace(/\bepis[oó]dio\s*\d{1,3}\b/gi, '')
+            .replace(/\bep\.?\s*\d{1,3}\b/gi, '')
+            .replace(/\be\d{1,3}\b/gi, '')
+            .replace(/\s+/g, ' ')
+            .trim();
     }
     compararComTitulos(titulosTmdb, tituloCandidato, threshold = SimilarityCalculator.THRESHOLD_PRE_FILTRO) {
         const { tokens: tokensCandidato } = this.tokensAnoCache(tituloCandidato);
@@ -92,7 +103,7 @@ class SimilarityCalculator {
     async smartTitleContainsCheck(torrentTitle, imdbId, _torrentMetadata, rawTitleForLanguage, preFetchedTmdbData) {
         const inicio = Date.now();
         const season = _torrentMetadata?.season ?? 0;
-        const resultKey = `res|${imdbId}|${season}|${(0, TechnicalWords_js_1.normalizarTexto)(torrentTitle)}`;
+        const resultKey = `res|${imdbId}|${season}|${normalizarTexto(torrentTitle)}`;
         const cached = this.resultCache.get(resultKey);
         if (cached) {
             this.logger.debug(`cache hit | "${torrentTitle.substring(0, 50)}"`);
@@ -120,7 +131,7 @@ class SimilarityCalculator {
         }
         const anoTorrent = _torrentMetadata?.year ?? anoTorrentExtraido;
         const years = _torrentMetadata?.years;
-        const isCollection = (0, TechnicalWords_js_1.isCollectionTitle)(torrentTitle);
+        const isCollection = isCollectionTitle(torrentTitle);
         const dentroDoRangeAnos = this.imdbDentroDoRangeAnos(years, movieInfo.year);
         if (!isCollection && !dentroDoRangeAnos && anoTorrent !== null && movieInfo.year !== undefined) {
             const diverge = Math.abs(anoTorrent - movieInfo.year) > 1;
@@ -144,18 +155,18 @@ class SimilarityCalculator {
         let torrentTokensBase = torrentTokens;
         if (isCollection) {
             const palavrasColecao = new Set();
-            for (const termo of TechnicalWords_js_1.COLLECTION_WORDS_FILMES) {
-                for (const p of (0, TechnicalWords_js_1.normalizarTexto)(termo).split(' '))
+            for (const termo of COLLECTION_WORDS_FILMES) {
+                for (const p of normalizarTexto(termo).split(' '))
                     palavrasColecao.add(p);
             }
-            const limpos = torrentTokens.filter(t => !(0, TechnicalWords_js_1.isTechnicalWord)(t) && !palavrasColecao.has(t));
+            const limpos = torrentTokens.filter(t => !isTechnicalWord(t) && !palavrasColecao.has(t));
             if (limpos.length > 0)
                 torrentTokensBase = limpos;
             this.logger.debug(`COLECAO tokens limpos | "${torrentTitle.substring(0, 50)}" | ${torrentTokens.length}t -> ${torrentTokensBase.length}t [${torrentTokensBase.join(' ')}]`);
         }
         const tipoEfetivo = _torrentMetadata?.tipoConteudo ?? movieInfo.mediaType;
         const isSerie = tipoEfetivo === 'series' || tipoEfetivo === 'tv';
-        const rangeTorrent = (0, TechnicalWords_js_1.extrairRangeEpisodios)(torrentTitle);
+        const rangeTorrent = extrairRangeEpisodios(torrentTitle);
         const seasonDoTitulo = rangeTorrent?.seasonStart;
         let seqTorrent = this.sequencias(torrentTitle);
         if (isSerie && seasonDoTitulo !== undefined && seasonDoTitulo > 0) {
@@ -302,8 +313,8 @@ class SimilarityCalculator {
         }
     }
     calcularScore(tmdbTokens, torrentTokens) {
-        const parteTmdb = (0, TechnicalWords_js_1.extrairNumeroParte)(tmdbTokens.join(' '));
-        const parteTorrent = (0, TechnicalWords_js_1.extrairNumeroParte)(torrentTokens.join(' '));
+        const parteTmdb = extrairNumeroParte(tmdbTokens.join(' '));
+        const parteTorrent = extrairNumeroParte(torrentTokens.join(' '));
         if (parteTmdb !== null && parteTorrent !== null && parteTmdb !== parteTorrent) {
             return this.montarDetalhes('N5', `Parte divergente: ${parteTorrent} vs ${parteTmdb}`, 0, tmdbTokens, torrentTokens, [], []);
         }
@@ -442,7 +453,7 @@ class SimilarityCalculator {
         };
     }
     extrairTokensAno(texto) {
-        const todos = (0, TechnicalWords_js_1.normalizarTexto)(texto).split(' ').filter(w => w.length > 0);
+        const todos = normalizarTexto(texto).split(' ').filter(w => w.length > 0);
         const semAno = [];
         const anos = [];
         for (const t of todos) {
@@ -547,6 +558,5 @@ class SimilarityCalculator {
         };
     }
 }
-exports.SimilarityCalculator = SimilarityCalculator;
 SimilarityCalculator.THRESHOLD_PRE_FILTRO = 0.5;
 SimilarityCalculator.THRESHOLD_FINAL = 0.80;

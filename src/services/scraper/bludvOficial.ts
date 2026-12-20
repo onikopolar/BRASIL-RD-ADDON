@@ -4,7 +4,7 @@ import tls from 'tls';
 import { chromium } from 'playwright';
 import * as cheerio from 'cheerio';
 import axios from 'axios';
-import { EpisodeRange, extrairAno, extrairIdioma, extrairRangeEpisodios, extrairTamanhoMagnets, isCollectionTitle, TipoConteudo } from '../../titulos/TechnicalWords';
+import { EpisodeRange, extrairAno, extrairIdioma, extrairRangeEpisodios, extrairTamanhoMagnets, isCollectionTitle, TipoConteudo } from '../../titulos/TechnicalWords.js';
 import { QualityDetector } from '../../lib/qualityDetector.js'
 import { match } from 'assert';
 import { link } from 'fs';
@@ -186,13 +186,6 @@ export class BludvScraper {
             logger.debug("ENTROU NO FOR! ENTROU NO POST!!")
             for (let links of linksDosPosts) {
 
-                let pegarAxios = await axios.get(links, { httpsAgent: dnsAgent }) //passamos a variavel do loop ali em cima, viu? legal né
-                //logger.debug("resultado: ", pegarAxios)  //só para verificar se o status está 200
-
-                // também para pegar o data: Em axios, um array de objeto fica no data:
-                const analisarOAxios = await pegarAxios.data
-                // logger.debug('Posts', analisarOAxios)
-
                 //  analisarAxios tá com o array completo de posts, ok, vamos acessar o primeiro post e baixar ele pelo link.
                 // const postAtual = analisarOAxios.link
                 let baixarHTML = await axios.get(links, { httpsAgent: dnsAgent });
@@ -306,6 +299,8 @@ export class BludvScraper {
                 // aqui ele precisa atualizar episodio.
                 let episodioCorreto: number | undefined
                 let episodioSalvoAtual: EpisodeRange | undefined
+                let seasonCorreto: number | undefined                    // adicionar season nesse pois é importante!
+
 
                 while (true) {
                     // "posicao" vai vir com a informação atualizada dizendo a ultima posição salva do magnet, fazendo o loop continuar pegando o proximo magnet
@@ -351,6 +346,17 @@ export class BludvScraper {
 
                     const rangeAtivo = verificarEpisodioCerto ?? episodioSalvoAtual
                     // logger.debug("Ver oque o range eps tá salvando: ", rangeAtivo);
+
+                    if (rangeAtivo === undefined) {
+                        seasonCorreto = undefined
+                    } else if (targetSeason !== undefined && rangeAtivo.seasonStart > 0 && rangeAtivo.seasonStart !== targetSeason) {
+                        posicao = fim
+                        continue
+                    } else if (rangeAtivo.seasonStart > 0) {
+                        seasonCorreto = rangeAtivo.seasonStart
+                    } else {
+                        seasonCorreto = targetSeason
+                    }
 
                     if (rangeAtivo === undefined) {
                         episodioCorreto = undefined
@@ -539,6 +545,7 @@ export class BludvScraper {
                         size: acharSize ?? 'N/A',
                         quality: qualidadeFinal,
                         episode: episodioCorreto,
+                        season: seasonCorreto,
                         provider: "Bludv",
                         language: acharIdiomaContexto,
                         seeders: 0,

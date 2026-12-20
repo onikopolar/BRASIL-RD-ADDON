@@ -1,15 +1,12 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.setupResolveRoutes = void 0;
-const magnetHelper_js_1 = require("../magnet/magnetHelper.js");
-const RealDebridService_js_1 = require("../debrid/RealDebridService.js");
-const RdTorrentCacheService_js_1 = require("../debrid/RdTorrentCacheService.js");
-const CacheService_js_1 = require("../debrid/CacheService.js");
-const StaticResponseService_js_1 = require("../stream/StaticResponseService.js");
-const logger_js_1 = require("../utils/logger.js");
-const statusHelpers_js_1 = require("./statusHelpers.js");
-const StreamHandler_js_1 = require("../stream/StreamHandler.js");
-const models_js_1 = require("../database/models.js");
+import { analisarMagnet } from '../magnet/magnetHelper.js';
+import { TorboxService } from '../debrid/RealDebridService.js';
+import { RdTorrentCacheService } from '../debrid/RdTorrentCacheService.js';
+import { CacheService } from '../debrid/CacheService.js';
+import { StaticResponseService, StaticResponse } from '../stream/StaticResponseService.js';
+import { Logger } from '../utils/logger.js';
+import { getStatusMessage } from './statusHelpers.js';
+import { StreamHandler } from '../stream/StreamHandler.js';
+import { Torrent, ImdbTitleCache } from '../database/models.js';
 function sendStatusVideo(res, resolveLogger, requestId, videoUrl) {
     const filename = videoUrl.split('/').pop() || 'downloading_v2.mp4';
     resolveLogger.info('🎬 ENVIANDO vídeo de status DIRETO (redirect)', { requestId, filename });
@@ -17,12 +14,12 @@ function sendStatusVideo(res, resolveLogger, requestId, videoUrl) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
     res.redirect(302, `/static/videos/${filename}`);
 }
-const logger = new logger_js_1.Logger('ResolveRoutes');
-const cacheService = new CacheService_js_1.CacheService();
-const rdTorrentCacheService = new RdTorrentCacheService_js_1.RdTorrentCacheService();
-const torboxService = RealDebridService_js_1.TorboxService.getInstance();
+const logger = new Logger('ResolveRoutes');
+const cacheService = new CacheService();
+const rdTorrentCacheService = new RdTorrentCacheService();
+const torboxService = TorboxService.getInstance();
 const CACHE_TTL = 24 * 60 * 60 * 1000;
-const resolveLogger = new logger_js_1.Logger('🔄RESOLVE');
+const resolveLogger = new Logger('🔄RESOLVE');
 const emVoo = new Map();
 const titlesCache = new Map();
 const episodeTitlesCache = new Map();
@@ -49,8 +46,8 @@ function createStreamFromStaticResponse(staticResponseService, staticResponse, r
     };
 }
 function createStatusStreamForTorboxResult(baseUrl, tbResult, requestId, season, episode) {
-    const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
-    let staticResponse = StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED;
+    const staticResponseService = new StaticResponseService(baseUrl);
+    let staticResponse = StaticResponse.FAILED_UNEXPECTED;
     let extraInfo = '';
     if (tbResult.success) {
         const readyStatuses = ['ready', 'completed', 'cached', 'uploading', 'seeding'];
@@ -60,24 +57,24 @@ function createStatusStreamForTorboxResult(baseUrl, tbResult, requestId, season,
         const progressStatuses = ['downloading', 'stalled', 'metadl', 'queued', 'checkingresumedata', 'paused', 'checking'];
         const statusLower = tbResult.status?.toLowerCase() || '';
         if (progressStatuses.some(s => statusLower.includes(s))) {
-            staticResponse = StaticResponseService_js_1.StaticResponse.DOWNLOADING;
+            staticResponse = StaticResponse.DOWNLOADING;
         }
         else if (['error', 'dead', 'missingfiles'].some(s => statusLower.includes(s))) {
-            staticResponse = StaticResponseService_js_1.StaticResponse.FAILED_DOWNLOAD;
+            staticResponse = StaticResponse.FAILED_DOWNLOAD;
         }
         else {
-            staticResponse = StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED;
+            staticResponse = StaticResponse.FAILED_UNEXPECTED;
             extraInfo = `\nStatus desconhecido: ${tbResult.status}`;
         }
     }
     else {
         const errorMessage = tbResult.message || 'Falha no Torbox';
         if (errorMessage.includes('infringing')) {
-            staticResponse = StaticResponseService_js_1.StaticResponse.FAILED_INFRINGEMENT;
+            staticResponse = StaticResponse.FAILED_INFRINGEMENT;
             extraInfo = '\nConteúdo bloqueado (direitos autorais)';
         }
         else if (errorMessage.includes('hoster_unavailable')) {
-            staticResponse = StaticResponseService_js_1.StaticResponse.FAILED_DOWNLOAD;
+            staticResponse = StaticResponse.FAILED_DOWNLOAD;
             extraInfo = '\nServidor RD indisponível';
         }
         else {
@@ -93,7 +90,7 @@ async function gravarSeeders(infoHash, seeds) {
     if (seeds === undefined || seeds === null)
         return;
     try {
-        await models_js_1.Torrent.update({ seeders: seeds }, { where: { infoHash: infoHash.toLowerCase() } });
+        await Torrent.update({ seeders: seeds }, { where: { infoHash: infoHash.toLowerCase() } });
         resolveLogger.debug('SEEDERS_GRAVADOS', { infoHash: infoHash.substring(0, 16), seeds });
     }
     catch {
@@ -120,7 +117,7 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
         let imdbId = externalImdbId;
         let season = externalSeason;
         if (!imdbId) {
-            const torrent = await models_js_1.Torrent.findOne({
+            const torrent = await Torrent.findOne({
                 where: { infoHash: infoHash.toLowerCase() },
                 attributes: ['imdbId', 'imdbSeason'],
                 raw: true
@@ -141,7 +138,7 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
             resolveLogger.info('🎯 imdbId recebido da URL de resolução', { infoHash, imdbId, season });
         }
         const seasonKey = season ?? 0;
-        const cachedTitle = await models_js_1.ImdbTitleCache.findOne({
+        const cachedTitle = await ImdbTitleCache.findOne({
             where: { imdbId, season: seasonKey },
             attributes: ['titlesPt', 'titlesEn', 'year', 'episodeTitles', 'seasonEpisodeCounts', 'updatedAt'],
             raw: true
@@ -179,7 +176,7 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
                 resolveLogger.info('⏳ Cache DB expirado, atualizando da API...', { imdbId, season: seasonKey });
             }
         }
-        const streamHandler = StreamHandler_js_1.StreamHandler.getInstance();
+        const streamHandler = StreamHandler.getInstance();
         const tmdbData = await streamHandler.catalog.getTmdbSearchData(imdbId, season);
         const titles = tmdbData.imdbTitles?.allTitles || [];
         const year = tmdbData.imdbTitles?.year;
@@ -193,7 +190,7 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
             seasonEpisodeCounts: seasonEpisodeCounts ? `${Object.keys(seasonEpisodeCounts).length} seasons` : 'AUSENTE',
         });
         if (titles.length === 0) {
-            await models_js_1.ImdbTitleCache.upsert({
+            await ImdbTitleCache.upsert({
                 imdbId,
                 season: seasonKey,
                 titlesPt: [],
@@ -207,7 +204,7 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
         }
         const enriched = year ? titles.map(t => `${t} ${year}`) : titles;
         titlesCache.set(infoHash, enriched);
-        await models_js_1.ImdbTitleCache.upsert({
+        await ImdbTitleCache.upsert({
             imdbId,
             season: seasonKey,
             titlesPt: titles,
@@ -296,7 +293,7 @@ async function processMagnetWithTorbox(magnet, apiKey, infoHash, season, episode
             status,
             streamLink,
             torrentId,
-            message: (0, statusHelpers_js_1.getStatusMessage)(status, Math.round(info.progress * 100)),
+            message: getStatusMessage(status, Math.round(info.progress * 100)),
         };
     }
     catch (error) {
@@ -311,7 +308,7 @@ async function processMagnetWithTorbox(magnet, apiKey, infoHash, season, episode
         return { success: false, status: 'error', message: errorMessage };
     }
 }
-const setupResolveRoutes = (app) => {
+export const setupResolveRoutes = (app) => {
     app.get('/resolve/torbox/:apiKey/:infoHash/:seasonEpisode/:fileIndex/:filename', async (req, res) => {
         const apiKey = req.params.apiKey;
         const infoHash = req.params.infoHash;
@@ -412,15 +409,15 @@ const setupResolveRoutes = (app) => {
             streamResponse = createStatusStreamForTorboxResult(baseUrl, tbResult, `resolve-${Date.now()}`, season, episode);
         }
         catch (error) {
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
+            const staticResponseService = new StaticResponseService(baseUrl);
             const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';
             logger.error('Exceção inesperada', { error: errorMessage, infoHash });
-            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED, `resolve-${Date.now()}`, season, episode);
+            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponse.FAILED_UNEXPECTED, `resolve-${Date.now()}`, season, episode);
             streamResponse.description += `\nErro: ${errorMessage}`;
         }
         if (!streamResponse) {
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
-            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED, `resolve-fallback-${Date.now()}`, season, episode);
+            const staticResponseService = new StaticResponseService(baseUrl);
+            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponse.FAILED_UNEXPECTED, `resolve-fallback-${Date.now()}`, season, episode);
         }
         return sendStatusVideo(res, resolveLogger, req._ultraDebugId, streamResponse.url);
     });
@@ -438,7 +435,7 @@ const setupResolveRoutes = (app) => {
             const magnet = Buffer.from(req.params.magnet, 'base64').toString();
             if (!apiKey)
                 throw new Error('API key obrigatória');
-            const magnetHash = (await (0, magnetHelper_js_1.analisarMagnet)(magnet))?.infoHash;
+            const magnetHash = (await analisarMagnet(magnet))?.infoHash;
             if (!magnetHash)
                 throw new Error('Magnet inválido');
             const enrichedTitles = await getEnrichedTitlesForHash(magnetHash, imdbId, season);
@@ -454,14 +451,14 @@ const setupResolveRoutes = (app) => {
             streamResponse = createStatusStreamForTorboxResult(baseUrl, tbResult, `resolve-${Date.now()}`, season, episode);
         }
         catch (error) {
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
+            const staticResponseService = new StaticResponseService(baseUrl);
             const errorMessage = error instanceof Error ? error.message : 'Erro desconhecido';
-            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED, `resolve-${Date.now()}`, season, episode);
+            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponse.FAILED_UNEXPECTED, `resolve-${Date.now()}`, season, episode);
             streamResponse.description += `\nErro: ${errorMessage}`;
         }
         if (!streamResponse) {
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
-            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED, `resolve-fallback-${Date.now()}`, season, episode);
+            const staticResponseService = new StaticResponseService(baseUrl);
+            streamResponse = createStreamFromStaticResponse(staticResponseService, StaticResponse.FAILED_UNEXPECTED, `resolve-fallback-${Date.now()}`, season, episode);
         }
         return sendStatusVideo(res, logger, req._ultraDebugId, streamResponse.url);
     });
@@ -471,7 +468,7 @@ const setupResolveRoutes = (app) => {
             const apiKey = req.query.apiKey;
             if (!apiKey)
                 return res.status(400).json({ success: false, error: 'API key obrigatória' });
-            const magnetHash = (await (0, magnetHelper_js_1.analisarMagnet)(magnet))?.infoHash;
+            const magnetHash = (await analisarMagnet(magnet))?.infoHash;
             if (!magnetHash)
                 return res.status(400).json({ success: false, error: 'Magnet inválido' });
             const existing = await torboxService.findExistingTorrent(magnetHash, apiKey);
@@ -479,7 +476,7 @@ const setupResolveRoutes = (app) => {
                 return res.json({ success: true, status: 'not_found', progress: 0, downloaded: false, message: 'Não encontrado' });
             const info = await torboxService.getTorrentInfo(String(existing.id), apiKey);
             const ready = info.download_state === 'completed' || info.download_state === 'cached';
-            return res.json({ success: true, status: info.download_state, progress: Math.round(info.progress * 100), downloaded: ready, message: (0, statusHelpers_js_1.getStatusMessage)(info.download_state, Math.round(info.progress * 100)), torrentId: existing.id });
+            return res.json({ success: true, status: info.download_state, progress: Math.round(info.progress * 100), downloaded: ready, message: getStatusMessage(info.download_state, Math.round(info.progress * 100)), torrentId: existing.id });
         }
         catch (error) {
             res.status(500).json({ success: false, error: error instanceof Error ? error.message : 'Erro' });
@@ -489,4 +486,3 @@ const setupResolveRoutes = (app) => {
         res.json({ success: true, serviceVersion: '2.0.0', cacheStats: rdTorrentCacheService.getStats() });
     });
 };
-exports.setupResolveRoutes = setupResolveRoutes;

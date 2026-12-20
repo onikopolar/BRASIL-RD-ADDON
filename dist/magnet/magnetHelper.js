@@ -1,10 +1,6 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.analisarMagnet = analisarMagnet;
-exports.gerarUrlResolve = gerarUrlResolve;
-const logger_js_1 = require("../utils/logger.js");
+import { Logger } from '../utils/logger.js';
 let analisadorTorrent = null;
-const logger = new logger_js_1.Logger('MagnetHelper');
+const logger = new Logger('MagnetHelper');
 async function carregarAnalisador() {
     if (!analisadorTorrent) {
         const modulo = await import('parse-torrent');
@@ -16,7 +12,7 @@ function decodeHtmlEntities(text) {
     const cheerio = require('cheerio');
     return cheerio.load(`<span>${text}</span>`)('span').text();
 }
-async function analisarMagnet(magnet) {
+export async function analisarMagnet(magnet) {
     try {
         const analisador = await carregarAnalisador();
         const resultado = await analisador(magnet);
@@ -32,7 +28,7 @@ async function analisarMagnet(magnet) {
         return null;
     }
 }
-async function gerarUrlResolve(magnet, chaveApi, nomeArquivo = 'video.mkv', indiceArquivo = 0, tipo, temporada, episodio, qualidade, infoHashPreParsed, titles, imdbId) {
+export async function gerarUrlResolve(magnet, chaveApi, nomeArquivo = 'video.mkv', indiceArquivo = 0, tipo, temporada, episodio, qualidade, infoHashPreParsed, titles, imdbId) {
     const infoHash = infoHashPreParsed || (await analisarMagnet(magnet))?.infoHash;
     if (!infoHash) {
         throw new Error('Nao foi possivel extrair infoHash do magnet');

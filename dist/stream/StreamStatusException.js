@@ -1,7 +1,4 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.StreamStatusException = void 0;
-class StreamStatusException extends Error {
+export class StreamStatusException extends Error {
     constructor(staticResponse, serviceStatus, progress, message) {
         super(message || `Stream status: ${staticResponse}`);
         this.name = 'StreamStatusException';
@@ -10,5 +7,4 @@ class StreamStatusException extends Error {
         this.progress = progress;
     }
 }
-exports.StreamStatusException = StreamStatusException;
-exports.default = StreamStatusException;
+export default StreamStatusException;

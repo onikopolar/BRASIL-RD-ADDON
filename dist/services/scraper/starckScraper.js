@@ -1,71 +1,15 @@
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.QUALIDADE_VALIDA_REGEX = exports.STARCK_BASE = exports.axiosConfig = void 0;
-exports.starckNegativeClear = starckNegativeClear;
-exports.starckNegativeStats = starckNegativeStats;
-exports.cleanSlug = cleanSlug;
-exports.extrairTituloBaseDoSlug = extrairTituloBaseDoSlug;
-exports.searchStarckLinks = searchStarckLinks;
-exports.extractPostMetadata = extractPostMetadata;
-exports.classificarCabecalhoSecao = classificarCabecalhoSecao;
-exports.detectarSecoesStarck = detectarSecoesStarck;
-exports.secaoDaPosicao = secaoDaPosicao;
-exports.classificarBotao = classificarBotao;
-exports.classificarLink = classificarLink;
-exports.extrairMagnetDoLink = extrairMagnetDoLink;
-exports.extrairEpisodioDoContexto = extrairEpisodioDoContexto;
-exports.decodeBase64Magnets = decodeBase64Magnets;
-exports.searchStarck = searchStarck;
-const axios_1 = __importDefault(require("axios"));
-const cheerio = __importStar(require("cheerio"));
-const logger_js_1 = require("../../utils/logger.js");
-const wordpressScraper_js_1 = require("./wordpressScraper.js");
-const magnetHelper_js_1 = require("../../magnet/magnetHelper.js");
-const TechnicalWords_js_1 = require("../../titulos/TechnicalWords.js");
-const TechnicalWords_js_2 = require("../../titulos/TechnicalWords.js");
-const SimilarityCalculator_js_1 = require("../../titulos/SimilarityCalculator.js");
-const logger = new logger_js_1.Logger('StarckScraper');
+import axios from 'axios';
+import * as cheerio from 'cheerio';
+import { Logger } from '../../utils/logger.js';
+import { agenteHttps, lookupCustomizado } from './wordpressScraper.js';
+import { analisarMagnet } from '../../magnet/magnetHelper.js';
+import { extrairAno } from '../../titulos/TechnicalWords.js';
+import { extrairRangeEpisodios, normalizarTexto, isCollectionTitle, temporadaAlvoNoRange, } from '../../titulos/TechnicalWords.js';
+import { SimilarityCalculator } from '../../titulos/SimilarityCalculator.js';
+const logger = new Logger('StarckScraper');
 const STARCK_BASE = 'https://starckfilmes-v36.com/';
-exports.STARCK_BASE = STARCK_BASE;
 const QUALIDADE_VALIDA_REGEX = /\b(\d{3,4}p|4k|uhd|fhd|full\s*hd|hd)\b/i;
-exports.QUALIDADE_VALIDA_REGEX = QUALIDADE_VALIDA_REGEX;
-const similarity = SimilarityCalculator_js_1.SimilarityCalculator.getInstance();
+const similarity = SimilarityCalculator.getInstance();
 const STARCK_NEGATIVE_TTL_MS = 30 * 60 * 1000;
 const STARCK_NEGATIVE_MAX = 5000;
 const starckNegativeStore = new Map();
@@ -92,10 +36,10 @@ function starckNegativeMark(key, ttlMs = STARCK_NEGATIVE_TTL_MS) {
     }
     starckNegativeStore.set(key, { ts: Date.now(), ttlMs, hits: 0 });
 }
-function starckNegativeClear() {
+export function starckNegativeClear() {
     starckNegativeStore.clear();
 }
-function starckNegativeStats() {
+export function starckNegativeStats() {
     const agora = Date.now();
     return {
         size: starckNegativeStore.size,
@@ -110,20 +54,21 @@ function starckNegativeStats() {
         })),
     };
 }
-exports.axiosConfig = {
+export const axiosConfig = {
     timeout: 15000,
-    httpsAgent: wordpressScraper_js_1.agenteHttps,
-    lookup: wordpressScraper_js_1.lookupCustomizado,
+    httpsAgent: agenteHttps,
+    lookup: lookupCustomizado,
     headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
         'Accept': 'text/html',
         'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.5',
     },
 };
+export { STARCK_BASE, QUALIDADE_VALIDA_REGEX };
 function tituloNormalizavel(texto) {
     if (!texto)
         return false;
-    return (0, TechnicalWords_js_2.normalizarTexto)(texto).length > 0;
+    return normalizarTexto(texto).length > 0;
 }
 function escolherTituloNormalizavel(...candidatos) {
     for (const c of candidatos) {
@@ -161,7 +106,7 @@ function unshuffleString(entrada) {
     }
     return resultado.join('');
 }
-function cleanSlug(slug) {
+export function cleanSlug(slug) {
     let decodificado = slug;
     try {
         decodificado = decodeURIComponent(slug);
@@ -186,9 +131,9 @@ function cleanSlug(slug) {
     });
     return semData.replace(/-/g, ' ');
 }
-function extrairTituloBaseDoSlug(slug) {
+export function extrairTituloBaseDoSlug(slug) {
     const limpo = cleanSlug(slug);
-    const normalizado = (0, TechnicalWords_js_2.normalizarTexto)(limpo);
+    const normalizado = normalizarTexto(limpo);
     return normalizado
         .replace(/\b\d+\s*(?:a|ª|º|°)?\s*temporad[ao]?\b/gi, '')
         .replace(/\btemporad[ao]?\s*\d+\b/gi, '')
@@ -199,7 +144,7 @@ function extrairTituloBaseDoSlug(slug) {
 function construirFrases(allQueries) {
     const frases = new Set();
     for (const q of allQueries) {
-        const phrase = (0, TechnicalWords_js_2.normalizarTexto)(q
+        const phrase = normalizarTexto(q
             .replace(/\b\d+[ªº°]?\s*temporada\b/gi, '')
             .replace(/\btemporada\s*\d+\b/gi, '')
             .replace(/\bseason\s*\d+\b/gi, '')
@@ -209,10 +154,10 @@ function construirFrases(allQueries) {
     }
     return frases;
 }
-async function searchStarckLinks(searchQuery, allQueries, targetSeason, targetYear, mediaType, type) {
+export async function searchStarckLinks(searchQuery, allQueries, targetSeason, targetYear, mediaType, type) {
     const searchUrl = `${STARCK_BASE}/?s=${encodeURIComponent(searchQuery)}`;
     try {
-        const res = await axios_1.default.get(searchUrl, exports.axiosConfig);
+        const res = await axios.get(searchUrl, axiosConfig);
         const $ = cheerio.load(res.data);
         const itemsMap = new Map();
         $('a[href*="/catalog/"]').each((_i, el) => {
@@ -224,7 +169,7 @@ async function searchStarckLinks(searchQuery, allQueries, targetSeason, targetYe
                 return;
             const slug = fullUrl.split('/').filter(Boolean).pop() || '';
             const slugTitle = extrairTituloBaseDoSlug(slug);
-            const range = (0, TechnicalWords_js_2.extrairRangeEpisodios)(cleanSlug(slug));
+            const range = extrairRangeEpisodios(cleanSlug(slug));
             if (!slugTitle || slugTitle.length < 3)
                 return;
             const textoRaw = ($(el).text() || '').trim();
@@ -245,8 +190,8 @@ async function searchStarckLinks(searchQuery, allQueries, targetSeason, targetYe
         let descartadosPorSimilaridade = 0;
         let aceitosPorColecao = 0;
         const filtered = results.filter(item => {
-            const isCollection = (0, TechnicalWords_js_2.isCollectionTitle)(item.slugTitle, mediaType);
-            const isCollectionSeries = (0, TechnicalWords_js_2.isCollectionTitle)(item.slugTitle, 'series');
+            const isCollection = isCollectionTitle(item.slugTitle, mediaType);
+            const isCollectionSeries = isCollectionTitle(item.slugTitle, 'series');
             const pareceSerie = item.range !== null || isCollectionSeries;
             if (type === 'movie' && pareceSerie) {
                 descartadosPorTipo++;
@@ -256,7 +201,7 @@ async function searchStarckLinks(searchQuery, allQueries, targetSeason, targetYe
                 descartadosPorTipo++;
                 return false;
             }
-            if (!(0, TechnicalWords_js_2.temporadaAlvoNoRange)(item.range, targetSeason)) {
+            if (!temporadaAlvoNoRange(item.range, targetSeason)) {
                 descartadosPorTemporada++;
                 return false;
             }
@@ -280,7 +225,7 @@ async function searchStarckLinks(searchQuery, allQueries, targetSeason, targetYe
         return { status: 'error', items: [], error: err.message };
     }
 }
-function extractPostMetadata($) {
+export function extractPostMetadata($) {
     const result = {};
     const displayTitle = $('.post-description h2.post-title').first().text().trim() ||
         $('.post-description h2').first().text().trim();
@@ -331,8 +276,8 @@ function extractPostMetadata($) {
     }
     return result;
 }
-function classificarCabecalhoSecao(texto) {
-    const t = (0, TechnicalWords_js_2.normalizarTexto)(texto).trim();
+export function classificarCabecalhoSecao(texto) {
+    const t = normalizarTexto(texto).trim();
     if (!t || t.length > 60)
         return 'NONE';
     if (/^(trailer|assistir|baixar|download|ver)\b/i.test(t))
@@ -348,7 +293,7 @@ function classificarCabecalhoSecao(texto) {
         return 'DUAL';
     return 'NONE';
 }
-function detectarSecoesStarck($, html) {
+export function detectarSecoesStarck($, html) {
     const container = $('.post-buttons').first();
     const escopo = container.length ? container : $('body');
     const cabecalhos = [];
@@ -367,7 +312,7 @@ function detectarSecoesStarck($, html) {
     cabecalhos.sort((a, b) => a.pos - b.pos);
     const dedup = [];
     for (const cab of cabecalhos) {
-        const dup = dedup.find(d => (0, TechnicalWords_js_2.normalizarTexto)(d.texto) === (0, TechnicalWords_js_2.normalizarTexto)(cab.texto));
+        const dup = dedup.find(d => normalizarTexto(d.texto) === normalizarTexto(cab.texto));
         if (dup)
             continue;
         dedup.push(cab);
@@ -384,14 +329,14 @@ function detectarSecoesStarck($, html) {
     }
     return secoes;
 }
-function secaoDaPosicao(pos, secoes) {
+export function secaoDaPosicao(pos, secoes) {
     for (const s of secoes) {
         if (pos >= s.start && pos < s.end)
             return s;
     }
     return null;
 }
-function classificarBotao($, botaoEl) {
+export function classificarBotao($, botaoEl) {
     const container = $(botaoEl);
     if (!container.length)
         return { idioma: null, formato: null, qualidade: null, tamanho: null };
@@ -438,7 +383,7 @@ function extrairMetadadosDoContexto($, linkEl) {
     const tamanho = tamanhoMatch ? `${tamanhoMatch[1]} ${tamanhoMatch[2]}` : null;
     return { qualidade, formato, tamanho };
 }
-function classificarLink($, linkEl, html, secoes) {
+export function classificarLink($, linkEl, html, secoes) {
     const href = $(linkEl).attr('href') || '';
     const pos = html.indexOf($(linkEl).toString());
     const base = {
@@ -483,7 +428,7 @@ function classificarLink($, linkEl, html, secoes) {
     }
     return { ...base, origem: 'fallback', motivo: 'sem secao e sem botao' };
 }
-function extrairMagnetDoLink(href) {
+export function extrairMagnetDoLink(href) {
     const idMatch = href.match(/[?&](x?id)=([^&]+)/i);
     if (!idMatch)
         return null;
@@ -500,10 +445,10 @@ function extrairMagnetDoLink(href) {
         return null;
     }
 }
-function extrairEpisodioDoContexto($, linkEl) {
+export function extrairEpisodioDoContexto($, linkEl) {
     const parentP = $(linkEl).closest('p');
     const parentText = parentP.text().trim() || '';
-    const range = (0, TechnicalWords_js_2.extrairRangeEpisodios)(parentText);
+    const range = extrairRangeEpisodios(parentText);
     if (!range)
         return null;
     if (range.episodeStart <= 0 && range.seasonStart <= 0)
@@ -530,7 +475,7 @@ function limparQualityHint(texto) {
         .replace(/\s+/g, ' ')
         .trim();
 }
-async function decodeBase64Magnets($, html, postTitle, metadata) {
+export async function decodeBase64Magnets($, html, postTitle, metadata) {
     const secoes = detectarSecoesStarck($, html);
     const resumo = secoes.map(s => `${s.tipo}[${s.start}-${s.end}]`).join(' ') || '(nenhuma)';
     logger.debug(`Starck decode | seções | ${resumo}`);
@@ -585,7 +530,7 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
         ` | fallback=${contagem.fallback} | extraídos=${rawMagnets.length}`);
     const analyzed = await Promise.all(rawMagnets.map(async (item) => {
         try {
-            const dados = await (0, magnetHelper_js_1.analisarMagnet)(item.magnet);
+            const dados = await analisarMagnet(item.magnet);
             if (!dados || !dados.infoHash) {
                 logger.warn('Starck decode | magnet sem infoHash', { magnet: item.magnet.substring(0, 60) });
                 return null;
@@ -618,7 +563,7 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
         let episode = item.episode;
         let episodeEnd = item.episodeEnd;
         if (episode === undefined && item.canonicalName) {
-            const range = (0, TechnicalWords_js_2.extrairRangeEpisodios)(item.canonicalName);
+            const range = extrairRangeEpisodios(item.canonicalName);
             if (range && range.episodeStart > 0) {
                 episode = range.episodeStart;
                 episodeEnd = range.episodeEnd > 0 ? range.episodeEnd : undefined;
@@ -654,7 +599,7 @@ async function decodeBase64Magnets($, html, postTitle, metadata) {
         ` | totalExtraidos=${results.length}`);
     return { torrents: results, contagem };
 }
-async function searchStarck(query, type = 'movie', targetSeason, searchQueries, targetYear, imdbId, mediaType, targetEpisodio) {
+export async function searchStarck(query, type = 'movie', targetSeason, searchQueries, targetYear, imdbId, mediaType, targetEpisodio) {
     const startTime = Date.now();
     const allQueries = [...new Set([query, ...(searchQueries || [])])];
     const ncKey = starckNegativeKey(query, {
@@ -676,12 +621,12 @@ async function searchStarck(query, type = 'movie', targetSeason, searchQueries, 
             if (processedPosts >= 5)
                 break;
             try {
-                const res = await axios_1.default.get(link.postUrl, exports.axiosConfig);
+                const res = await axios.get(link.postUrl, axiosConfig);
                 let imdbConfirmed = false;
                 if (imdbId) {
                     const imdbIdDoPost = res.data.match(/imdb\.com\/title\/(tt\d+)/i)?.[1] || null;
                     if (imdbIdDoPost) {
-                        const isCollection = (0, TechnicalWords_js_2.isCollectionTitle)(link.title, mediaType);
+                        const isCollection = isCollectionTitle(link.title, mediaType);
                         if (!isCollection && imdbIdDoPost.toLowerCase() !== imdbId.toLowerCase()) {
                             processedPosts++;
                             continue;
@@ -694,7 +639,7 @@ async function searchStarck(query, type = 'movie', targetSeason, searchQueries, 
                 const htmlSerializado = $.html();
                 const metadata = extractPostMetadata($);
                 const { torrents } = await decodeBase64Magnets($, htmlSerializado, link.title, metadata);
-                const postEhColecao = (0, TechnicalWords_js_2.isCollectionTitle)(link.title, mediaType);
+                const postEhColecao = isCollectionTitle(link.title, mediaType);
                 const originalDoPost = postEhColecao ? link.title : undefined;
                 for (const magnet of torrents) {
                     if (seenInfoHashes.has(magnet.infoHash))
@@ -709,10 +654,10 @@ async function searchStarck(query, type = 'movie', targetSeason, searchQueries, 
                     if (magnet.season === undefined && targetSeason)
                         magnet.season = targetSeason;
                     const dn = magnet.canonicalName;
-                    const dnEhColecao = !!dn && (0, TechnicalWords_js_2.isCollectionTitle)(dn, mediaType);
+                    const dnEhColecao = !!dn && isCollectionTitle(dn, mediaType);
                     const originalDoDn = dnEhColecao ? dn : undefined;
                     magnet.originalTitle = escolherTituloNormalizavel(originalDoDn, originalDoPost, metadata.originalTitle, metadata.displayTitle, link.slugTitle);
-                    const anosDoDn = dn ? (0, TechnicalWords_js_1.extrairAno)(dn) : undefined;
+                    const anosDoDn = dn ? extrairAno(dn) : undefined;
                     const years = (anosDoDn && anosDoDn.length > 0)
                         ? anosDoDn
                         : (metadata.years && metadata.years.length > 0

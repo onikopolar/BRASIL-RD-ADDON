@@ -1,60 +1,56 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.setupStaticRoutes = void 0;
-const express_1 = __importDefault(require("express"));
-const path_1 = __importDefault(require("path"));
-const logger_js_1 = require("../utils/logger.js");
-const StaticResponseService_js_1 = require("../stream/StaticResponseService.js");
-const logger = new logger_js_1.Logger('StaticRoutes');
+import express from 'express';
+import path from 'path';
+import { Logger } from '../utils/logger.js';
+import { StaticResponseService, StaticResponse } from '../stream/StaticResponseService.js';
+import { fileURLToPath } from 'url';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const logger = new Logger('StaticRoutes');
 function getIconForResponse(response) {
     switch (response) {
-        case StaticResponseService_js_1.StaticResponse.DOWNLOADING:
+        case StaticResponse.DOWNLOADING:
             return '';
-        case StaticResponseService_js_1.StaticResponse.FAILED_DOWNLOAD:
+        case StaticResponse.FAILED_DOWNLOAD:
             return '';
-        case StaticResponseService_js_1.StaticResponse.FAILED_ACCESS:
+        case StaticResponse.FAILED_ACCESS:
             return '';
-        case StaticResponseService_js_1.StaticResponse.FAILED_RAR:
+        case StaticResponse.FAILED_RAR:
             return '';
-        case StaticResponseService_js_1.StaticResponse.FAILED_TOO_BIG:
+        case StaticResponse.FAILED_TOO_BIG:
             return '';
-        case StaticResponseService_js_1.StaticResponse.FAILED_OPENING:
+        case StaticResponse.FAILED_OPENING:
             return '';
-        case StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED:
+        case StaticResponse.FAILED_UNEXPECTED:
             return '';
-        case StaticResponseService_js_1.StaticResponse.FAILED_INFRINGEMENT:
+        case StaticResponse.FAILED_INFRINGEMENT:
             return '';
-        case StaticResponseService_js_1.StaticResponse.LIMITS_EXCEEDED:
+        case StaticResponse.LIMITS_EXCEEDED:
             return '';
-        case StaticResponseService_js_1.StaticResponse.BLOCKED_ACCESS:
+        case StaticResponse.BLOCKED_ACCESS:
             return '';
         default:
             return '';
     }
 }
 const videoFileMap = {
-    [StaticResponseService_js_1.StaticResponse.DOWNLOADING]: 'downloading_v2.mp4',
-    [StaticResponseService_js_1.StaticResponse.FAILED_DOWNLOAD]: 'download_failed_v2.mp4',
-    [StaticResponseService_js_1.StaticResponse.FAILED_ACCESS]: 'failed_access_v2.mp4',
-    [StaticResponseService_js_1.StaticResponse.FAILED_RAR]: 'failed_rar_v2.mp4',
-    [StaticResponseService_js_1.StaticResponse.FAILED_TOO_BIG]: 'failed_too_big_v1.mp4',
-    [StaticResponseService_js_1.StaticResponse.FAILED_OPENING]: 'failed_opening_v2.mp4',
-    [StaticResponseService_js_1.StaticResponse.FAILED_UNEXPECTED]: 'failed_unexpected_v2.mp4',
-    [StaticResponseService_js_1.StaticResponse.FAILED_INFRINGEMENT]: 'failed_infringement_v2.mp4',
-    [StaticResponseService_js_1.StaticResponse.LIMITS_EXCEEDED]: 'limits_exceeded_v1.mp4',
-    [StaticResponseService_js_1.StaticResponse.BLOCKED_ACCESS]: 'blocked_access_v1.mp4'
+    [StaticResponse.DOWNLOADING]: 'downloading_v2.mp4',
+    [StaticResponse.FAILED_DOWNLOAD]: 'download_failed_v2.mp4',
+    [StaticResponse.FAILED_ACCESS]: 'failed_access_v2.mp4',
+    [StaticResponse.FAILED_RAR]: 'failed_rar_v2.mp4',
+    [StaticResponse.FAILED_TOO_BIG]: 'failed_too_big_v1.mp4',
+    [StaticResponse.FAILED_OPENING]: 'failed_opening_v2.mp4',
+    [StaticResponse.FAILED_UNEXPECTED]: 'failed_unexpected_v2.mp4',
+    [StaticResponse.FAILED_INFRINGEMENT]: 'failed_infringement_v2.mp4',
+    [StaticResponse.LIMITS_EXCEEDED]: 'limits_exceeded_v1.mp4',
+    [StaticResponse.BLOCKED_ACCESS]: 'blocked_access_v1.mp4'
 };
-const setupStaticRoutes = (app) => {
-    const videosPath = path_1.default.join(__dirname, '..', 'videos');
-    app.use('/static/videos', express_1.default.static(videosPath));
+export const setupStaticRoutes = (app) => {
+    const videosPath = path.join(__dirname, '..', 'videos');
+    app.use('/static/videos', express.static(videosPath));
     logger.info('Servindo vídeos estáticos da pasta', { path: videosPath });
     app.get('/static/video/:response', (req, res) => {
         try {
             const responseName = req.params.response;
-            const validResponses = Object.values(StaticResponseService_js_1.StaticResponse);
+            const validResponses = Object.values(StaticResponse);
             if (!validResponses.includes(responseName)) {
                 return res.status(404).json({
                     error: 'Vídeo estático não encontrado',
@@ -62,7 +58,7 @@ const setupStaticRoutes = (app) => {
                 });
             }
             const baseUrl = `${req.protocol}://${req.get('host')}`;
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
+            const staticResponseService = new StaticResponseService(baseUrl);
             const responseInfo = staticResponseService.getResponseInfo(responseName);
             const videoFileName = videoFileMap[responseName];
             if (!videoFileName) {
@@ -89,7 +85,7 @@ const setupStaticRoutes = (app) => {
     app.get('/static/:response', (req, res) => {
         try {
             const responseName = req.params.response;
-            const validResponses = Object.values(StaticResponseService_js_1.StaticResponse);
+            const validResponses = Object.values(StaticResponse);
             if (!validResponses.includes(responseName)) {
                 return res.status(404).json({
                     error: 'Resposta estática não encontrada',
@@ -97,7 +93,7 @@ const setupStaticRoutes = (app) => {
                 });
             }
             const baseUrl = `${req.protocol}://${req.get('host')}`;
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
+            const staticResponseService = new StaticResponseService(baseUrl);
             const responseInfo = staticResponseService.getResponseInfo(responseName);
             const videoFileName = videoFileMap[responseName];
             logger.info('Servindo resposta estática', {
@@ -116,7 +112,7 @@ const setupStaticRoutes = (app) => {
                     available: !!videoFileName,
                     filename: videoFileName,
                     url: responseInfo.url,
-                    local_path: videoFileName ? path_1.default.join(videosPath, videoFileName) : null,
+                    local_path: videoFileName ? path.join(videosPath, videoFileName) : null,
                     direct_url: `/static/video/${responseName}`
                 },
                 note: 'Use /static/video/{response} para obter o vídeo diretamente'
@@ -136,12 +132,12 @@ const setupStaticRoutes = (app) => {
     app.get('/static/html/:response', (req, res) => {
         try {
             const responseName = req.params.response;
-            const validResponses = Object.values(StaticResponseService_js_1.StaticResponse);
+            const validResponses = Object.values(StaticResponse);
             if (!validResponses.includes(responseName)) {
                 return res.status(404).send('Página estática não encontrada');
             }
             const baseUrl = `${req.protocol}://${req.get('host')}`;
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
+            const staticResponseService = new StaticResponseService(baseUrl);
             const responseInfo = staticResponseService.getResponseInfo(responseName);
             const videoFileName = videoFileMap[responseName];
             const videoUrl = videoFileName ? `/static/videos/${videoFileName}` : null;
@@ -303,8 +299,8 @@ const setupStaticRoutes = (app) => {
     app.get('/static', (req, res) => {
         try {
             const baseUrl = `${req.protocol}://${req.get('host')}`;
-            const staticResponseService = new StaticResponseService_js_1.StaticResponseService(baseUrl);
-            const validResponses = Object.values(StaticResponseService_js_1.StaticResponse);
+            const staticResponseService = new StaticResponseService(baseUrl);
+            const validResponses = Object.values(StaticResponse);
             const responses = validResponses.map(response => {
                 const info = staticResponseService.getResponseInfo(response);
                 const videoFileName = videoFileMap[response];
@@ -391,4 +387,3 @@ const setupStaticRoutes = (app) => {
         video_files: Object.values(videoFileMap)
     });
 };
-exports.setupStaticRoutes = setupStaticRoutes;

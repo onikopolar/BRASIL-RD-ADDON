@@ -1,10 +1,7 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.StreamFormatter = void 0;
-const magnetHelper_js_1 = require("../magnet/magnetHelper.js");
-const qualityDetector_js_1 = require("../lib/qualityDetector.js");
-const logger_js_1 = require("../utils/logger.js");
-class StreamFormatter {
+import { analisarMagnet, gerarUrlResolve } from '../magnet/magnetHelper.js';
+import { QualityDetector } from '../lib/qualityDetector.js';
+import { Logger } from '../utils/logger.js';
+export class StreamFormatter {
     static getInstance() {
         if (!StreamFormatter.instance) {
             StreamFormatter.instance = new StreamFormatter();
@@ -12,8 +9,8 @@ class StreamFormatter {
         return StreamFormatter.instance;
     }
     constructor() {
-        this.logger = new logger_js_1.Logger('StreamFormatter');
-        this.qualityDetector = qualityDetector_js_1.QualityDetector.getInstance();
+        this.logger = new Logger('StreamFormatter');
+        this.qualityDetector = QualityDetector.getInstance();
     }
     async createMultipleQualityStreams(torrent, request, directLink, type, season, episode, isAvailableOnRD = false, fileIdx, titles, imdbId) {
         const imdbIdFinal = imdbId ?? request.imdbId ?? this.extrairImdbIdDoRequest(request);
@@ -133,7 +130,7 @@ class StreamFormatter {
     }
     async criarStreamsMultiplasQualidades(torrent, request, linkDireto, tipo, temporada, episodio, disponivelNoRD = false, fileIdx, titles, imdbId) {
         const dadosMagnet = torrent.magnet
-            ? await (0, magnetHelper_js_1.analisarMagnet)(torrent.magnet).catch(() => null)
+            ? await analisarMagnet(torrent.magnet).catch(() => null)
             : null;
         let tituloFonte = torrent.canonicalName || dadosMagnet?.nome || torrent.title;
         if (torrent.htmlTitle && torrent.htmlTitle.trim().length > 0) {
@@ -197,7 +194,7 @@ class StreamFormatter {
     }
     async criarStreamLazy(params) {
         const { tituloFonte, magnet, apiKey, provider, qualidade, tipo, temporada, episodio, fileIdx, titles, imdbId, seeds, tamanho, idiomaBruto, requestId, dadosMagnet, } = params;
-        const dados = dadosMagnet ?? await (0, magnetHelper_js_1.analisarMagnet)(magnet).catch(() => null);
+        const dados = dadosMagnet ?? await analisarMagnet(magnet).catch(() => null);
         const magnetHash = dados?.infoHash;
         const qualidadeReal = this.determinarQualidadeReal(qualidade, dados?.nome);
         const tituloComQualidade = this.atualizarQualidadeNoTitulo(tituloFonte, qualidadeReal);
@@ -205,7 +202,7 @@ class StreamFormatter {
         let resolveUrl = '';
         try {
             const filename = this.sanitizarNomeArquivo(tituloFinal.split('\n')[0] + '.mkv');
-            resolveUrl = await (0, magnetHelper_js_1.gerarUrlResolve)(magnet, apiKey, filename, fileIdx, tipo, temporada, episodio, qualidadeReal, magnetHash, titles, imdbId);
+            resolveUrl = await gerarUrlResolve(magnet, apiKey, filename, fileIdx, tipo, temporada, episodio, qualidadeReal, magnetHash, titles, imdbId);
         }
         catch (error) {
             this.logger.error('ERRO_GERAR_URL_LAZY', {
@@ -231,7 +228,7 @@ class StreamFormatter {
         const stream = {
             name: `BrasilRD\n${qualidade}`,
             title: tituloFinal,
-            infoHash: (await (0, magnetHelper_js_1.analisarMagnet)(linkDireto))?.infoHash || undefined,
+            infoHash: (await analisarMagnet(linkDireto))?.infoHash || undefined,
             fileIdx,
             url: linkDireto,
         };
@@ -323,4 +320,3 @@ class StreamFormatter {
         return 0;
     }
 }
-exports.StreamFormatter = StreamFormatter;

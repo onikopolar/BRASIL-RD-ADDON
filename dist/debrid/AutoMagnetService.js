@@ -1,30 +1,27 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.AutoMagnetService = void 0;
-const repository_js_1 = require("../lib/repository.js");
-const RealDebridService_js_1 = require("./RealDebridService.js");
-const ImdbScraperService_js_1 = require("../catalogo/ImdbScraperService.js");
-const logger_js_1 = require("../utils/logger.js");
-const titleFilter_js_1 = require("../titulos/titleFilter.js");
-const episodeMatcher_js_1 = require("../titulos/episodeMatcher.js");
-const qualityDetector_js_1 = require("../lib/qualityDetector.js");
-const magnetHelper_js_1 = require("../magnet/magnetHelper.js");
-const TechnicalWords_js_1 = require("../titulos/TechnicalWords.js");
-const LanguageDetector_js_1 = require("../titulos/LanguageDetector.js");
-const CacheService_js_1 = require("../debrid/CacheService.js");
-const logger = new logger_js_1.Logger('AutoMagnetService');
-const torboxService = new RealDebridService_js_1.TorboxService();
-const imdbScraper = ImdbScraperService_js_1.ImdbScraperService.getInstance();
-const titleFilter = titleFilter_js_1.TitleFilter.getInstance();
-const episodeMatcher = episodeMatcher_js_1.EpisodeMatcher.getInstance();
-const qualityDetector = qualityDetector_js_1.QualityDetector.getInstance();
-const LEGENDADO_REGEX = new RegExp('\\b(' + TechnicalWords_js_1.INDICADORES_INTERNACIONAL_TORRENTS
+import { getTorrent, createTorrent, upsertTorrent } from '../lib/repository.js';
+import { TorboxService } from './RealDebridService.js';
+import { ImdbScraperService } from '../catalogo/ImdbScraperService.js';
+import { Logger } from '../utils/logger.js';
+import { TitleFilter } from '../titulos/titleFilter.js';
+import { EpisodeMatcher } from '../titulos/episodeMatcher.js';
+import { QualityDetector } from '../lib/qualityDetector.js';
+import { analisarMagnet } from '../magnet/magnetHelper.js';
+import { extrairRangeEpisodios, INDICADORES_INTERNACIONAL_TORRENTS } from '../titulos/TechnicalWords.js';
+import { LanguageDetector } from '../titulos/LanguageDetector.js';
+import { CacheService } from '../debrid/CacheService.js';
+const logger = new Logger('AutoMagnetService');
+const torboxService = new TorboxService();
+const imdbScraper = ImdbScraperService.getInstance();
+const titleFilter = TitleFilter.getInstance();
+const episodeMatcher = EpisodeMatcher.getInstance();
+const qualityDetector = QualityDetector.getInstance();
+const LEGENDADO_REGEX = new RegExp('\\b(' + INDICADORES_INTERNACIONAL_TORRENTS
     .filter(w => /^leg/i.test(w))
     .join('|') + ')\\b', 'i');
-class AutoMagnetService {
+export class AutoMagnetService {
     constructor() {
-        this.validationCache = new CacheService_js_1.CacheService();
-        this.titleValidationCache = new CacheService_js_1.CacheService();
+        this.validationCache = new CacheService();
+        this.titleValidationCache = new CacheService();
         this.cacheTTL = 30000;
         this.titleCacheTTL = 60000;
     }
@@ -56,7 +53,7 @@ class AutoMagnetService {
             return 'es';
         if (/\b(french|francês|frances)\b/i.test(lower))
             return 'fr';
-        const langResult = LanguageDetector_js_1.LanguageDetector.getInstance().verificarIdioma(title);
+        const langResult = LanguageDetector.getInstance().verificarIdioma(title);
         if (langResult.palavrasPt.length > 0)
             return 'pt-BR';
         if (langResult.palavrasEn.length > 0)
@@ -75,7 +72,7 @@ class AutoMagnetService {
         return Math.floor(value * (multipliers[unit] || 1));
     }
     async extrairHashDoMagnet(magnet) {
-        const dados = await (0, magnetHelper_js_1.analisarMagnet)(magnet);
+        const dados = await analisarMagnet(magnet);
         return dados ? dados.infoHash : null;
     }
     escolherRangeSource(htmlTitle, dn, title) {
@@ -83,14 +80,14 @@ class AutoMagnetService {
         for (const fonte of fontes) {
             if (!fonte)
                 continue;
-            const r = (0, TechnicalWords_js_1.extrairRangeEpisodios)(fonte);
+            const r = extrairRangeEpisodios(fonte);
             if (r && r.episodeStart > 0)
                 return fonte;
         }
         for (const fonte of fontes) {
             if (!fonte)
                 continue;
-            const r = (0, TechnicalWords_js_1.extrairRangeEpisodios)(fonte);
+            const r = extrairRangeEpisodios(fonte);
             if (r && r.seasonStart > 0)
                 return fonte;
         }
@@ -100,7 +97,7 @@ class AutoMagnetService {
         const source = this.escolherRangeSource(htmlTitle, dn, title);
         if (!source)
             return { range: null, fonte: null };
-        return { range: (0, TechnicalWords_js_1.extrairRangeEpisodios)(source), fonte: source };
+        return { range: extrairRangeEpisodios(source), fonte: source };
     }
     resolverSeedsFinais(seedsNovos, seedsExistentes, contexto) {
         const novo = seedsNovos || 0;
@@ -114,15 +111,15 @@ class AutoMagnetService {
     }
     async saveToDatabase(magnetData, titleMatchResult, infoHash, provider) {
         try {
-            const parsedMagnet = await (0, magnetHelper_js_1.analisarMagnet)(magnetData.magnet);
+            const parsedMagnet = await analisarMagnet(magnetData.magnet);
             const magnetHash = infoHash || parsedMagnet?.infoHash || null;
             if (!magnetHash)
                 throw new Error('Não foi possível extrair infoHash');
             const dnMagnet = parsedMagnet?.nome || magnetData.title;
-            const existingTorrent = await (0, repository_js_1.getTorrent)(magnetHash);
+            const existingTorrent = await getTorrent(magnetHash);
             if (existingTorrent) {
                 const seedsFinais = this.resolverSeedsFinais(magnetData.seeds, existingTorrent.seeders, 'saveToDatabase');
-                await (0, repository_js_1.upsertTorrent)(magnetHash, {
+                await upsertTorrent(magnetHash, {
                     seeders: seedsFinais,
                     lastSeen: new Date()
                 });
@@ -155,7 +152,7 @@ class AutoMagnetService {
                 imdbEpisodeEnd,
                 isCompleteSeason: titleMatchResult.torrentMetadata.isCompleteSeason,
             });
-            await (0, repository_js_1.createTorrent)({
+            await createTorrent({
                 infoHash: magnetHash,
                 provider,
                 title: magnetData.title,
@@ -194,13 +191,13 @@ class AutoMagnetService {
                 this.validationCache.set(cacheKey, result, this.cacheTTL);
                 return result;
             }
-            const parsedMagnet = await (0, magnetHelper_js_1.analisarMagnet)(magnetLink).catch(() => null);
+            const parsedMagnet = await analisarMagnet(magnetLink).catch(() => null);
             const hashRapido = infoHash || parsedMagnet?.infoHash || null;
             if (hashRapido) {
-                const existente = await (0, repository_js_1.getTorrent)(hashRapido);
+                const existente = await getTorrent(hashRapido);
                 if (existente) {
                     const seedsFinais = this.resolverSeedsFinais(seeds, existente.seeders, 'short-circuit');
-                    await (0, repository_js_1.upsertTorrent)(hashRapido, { seeders: seedsFinais, lastSeen: new Date() });
+                    await upsertTorrent(hashRapido, { seeders: seedsFinais, lastSeen: new Date() });
                     const result = { success: true, magnetAdded: false, message: 'Já existe no banco' };
                     this.validationCache.set(cacheKey, result, this.cacheTTL);
                     return result;
@@ -419,5 +416,4 @@ class AutoMagnetService {
         };
     }
 }
-exports.AutoMagnetService = AutoMagnetService;
-exports.default = AutoMagnetService;
+export default AutoMagnetService;

@@ -1,13 +1,7 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.etagMiddleware = etagMiddleware;
-const crypto_1 = __importDefault(require("crypto"));
-const logger_js_1 = require("../utils/logger.js");
-const logger = new logger_js_1.Logger('ETag');
-function etagMiddleware(options = {}) {
+import crypto from 'crypto';
+import { Logger } from '../utils/logger.js';
+const logger = new Logger('ETag');
+export function etagMiddleware(options = {}) {
     const { excludePaths = [], defaultMaxAge } = options;
     return (req, res, next) => {
         if (req.method !== 'GET')
@@ -56,7 +50,7 @@ function etagMiddleware(options = {}) {
                 return originalEnd.call(res, chunk, encoding, cb);
             }
             const body = Buffer.concat(chunks);
-            const etag = crypto_1.default.createHash('sha256').update(body).digest('hex').substring(0, 16);
+            const etag = crypto.createHash('sha256').update(body).digest('hex').substring(0, 16);
             const etagQuoted = `"${etag}"`;
             const ifNoneMatch = req.headers['if-none-match'];
             if (ifNoneMatch === etagQuoted || ifNoneMatch === etag) {

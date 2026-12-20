@@ -1,12 +1,6 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.ImdbTitleCache = exports.Torrent = exports.sequelize = void 0;
-const sequelize_1 = require("sequelize");
-const dotenv_1 = __importDefault(require("dotenv"));
-dotenv_1.default.config();
+import { Sequelize, DataTypes, Model } from 'sequelize';
+import dotenv from 'dotenv';
+dotenv.config();
 const DATABASE_URL = process.env.DATABASE_URL ||
     process.env.POSTGRES_URL ||
     process.env.DATABASE_PUBLIC_URL;
@@ -38,36 +32,34 @@ if (DATABASE_URL?.includes('postgres')) {
     };
 }
 const sequelize = DATABASE_URL
-    ? new sequelize_1.Sequelize(DATABASE_URL, sequelizeConfig)
-    : new sequelize_1.Sequelize('sqlite::memory:', { logging: false });
-exports.sequelize = sequelize;
+    ? new Sequelize(DATABASE_URL, sequelizeConfig)
+    : new Sequelize('sqlite::memory:', { logging: false });
 if (process.env.NODE_ENV === 'production' && DATABASE_URL) {
     sequelize.authenticate()
         .then(() => console.log('Conexao com PostgreSQL estabelecida'))
         .catch(err => console.error('Erro na conexao Postgres:', err.message));
 }
-class Torrent extends sequelize_1.Model {
+class Torrent extends Model {
 }
-exports.Torrent = Torrent;
 Torrent.init({
-    infoHash: { type: sequelize_1.DataTypes.STRING(64), primaryKey: true },
-    provider: { type: sequelize_1.DataTypes.STRING(50) },
-    title: { type: sequelize_1.DataTypes.TEXT },
-    size: { type: sequelize_1.DataTypes.BIGINT },
-    type: { type: sequelize_1.DataTypes.STRING(10) },
-    imdbId: { type: sequelize_1.DataTypes.STRING(32) },
-    imdbIds: { type: sequelize_1.DataTypes.JSONB, allowNull: true, defaultValue: [] },
-    imdbSeason: { type: sequelize_1.DataTypes.INTEGER },
-    imdbSeasonEnd: { type: sequelize_1.DataTypes.INTEGER },
-    imdbEpisodeStart: { type: sequelize_1.DataTypes.INTEGER },
-    imdbEpisodeEnd: { type: sequelize_1.DataTypes.INTEGER },
-    seeders: { type: sequelize_1.DataTypes.INTEGER },
-    idioma: { type: sequelize_1.DataTypes.STRING(50) },
-    qualidade: { type: sequelize_1.DataTypes.STRING(10) },
-    magnet: { type: sequelize_1.DataTypes.TEXT },
-    uploadDate: { type: sequelize_1.DataTypes.DATE },
-    lastSeen: { type: sequelize_1.DataTypes.DATE },
-    rescrapeAt: { type: sequelize_1.DataTypes.DATE, allowNull: true, defaultValue: null }
+    infoHash: { type: DataTypes.STRING(64), primaryKey: true },
+    provider: { type: DataTypes.STRING(50) },
+    title: { type: DataTypes.TEXT },
+    size: { type: DataTypes.BIGINT },
+    type: { type: DataTypes.STRING(10) },
+    imdbId: { type: DataTypes.STRING(32) },
+    imdbIds: { type: DataTypes.JSONB, allowNull: true, defaultValue: [] },
+    imdbSeason: { type: DataTypes.INTEGER },
+    imdbSeasonEnd: { type: DataTypes.INTEGER },
+    imdbEpisodeStart: { type: DataTypes.INTEGER },
+    imdbEpisodeEnd: { type: DataTypes.INTEGER },
+    seeders: { type: DataTypes.INTEGER },
+    idioma: { type: DataTypes.STRING(50) },
+    qualidade: { type: DataTypes.STRING(10) },
+    magnet: { type: DataTypes.TEXT },
+    uploadDate: { type: DataTypes.DATE },
+    lastSeen: { type: DataTypes.DATE },
+    rescrapeAt: { type: DataTypes.DATE, allowNull: true, defaultValue: null }
 }, {
     sequelize,
     modelName: 'Torrent',
@@ -83,51 +75,50 @@ Torrent.init({
         { fields: ['imdbIds'], using: 'gin' }
     ]
 });
-class ImdbTitleCache extends sequelize_1.Model {
+class ImdbTitleCache extends Model {
 }
-exports.ImdbTitleCache = ImdbTitleCache;
 ImdbTitleCache.init({
     id: {
-        type: sequelize_1.DataTypes.INTEGER,
+        type: DataTypes.INTEGER,
         primaryKey: true,
         autoIncrement: true
     },
     imdbId: {
-        type: sequelize_1.DataTypes.STRING(32),
+        type: DataTypes.STRING(32),
         allowNull: false
     },
     season: {
-        type: sequelize_1.DataTypes.INTEGER,
+        type: DataTypes.INTEGER,
         allowNull: false,
         defaultValue: 0
     },
     titlesPt: {
-        type: sequelize_1.DataTypes.JSONB,
+        type: DataTypes.JSONB,
         allowNull: false,
         defaultValue: []
     },
     titlesEn: {
-        type: sequelize_1.DataTypes.JSONB,
+        type: DataTypes.JSONB,
         allowNull: false,
         defaultValue: []
     },
     year: {
-        type: sequelize_1.DataTypes.INTEGER,
+        type: DataTypes.INTEGER,
         allowNull: true
     },
     episodeTitles: {
-        type: sequelize_1.DataTypes.JSONB,
+        type: DataTypes.JSONB,
         allowNull: true
     },
     seasonEpisodeCounts: {
-        type: sequelize_1.DataTypes.JSONB,
+        type: DataTypes.JSONB,
         allowNull: true,
         defaultValue: null
     },
     updatedAt: {
-        type: sequelize_1.DataTypes.DATE,
+        type: DataTypes.DATE,
         allowNull: false,
-        defaultValue: sequelize_1.DataTypes.NOW
+        defaultValue: DataTypes.NOW
     }
 }, {
     sequelize,
@@ -144,3 +135,4 @@ ImdbTitleCache.init({
         }
     ]
 });
+export { sequelize, Torrent, ImdbTitleCache };

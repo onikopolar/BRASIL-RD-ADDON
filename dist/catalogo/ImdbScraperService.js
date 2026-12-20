@@ -1,59 +1,20 @@
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.ImdbScraperService = void 0;
-const logger_js_1 = require("../utils/logger.js");
-const axios_1 = __importDefault(require("axios"));
-const cheerio = __importStar(require("cheerio"));
-const dns_1 = __importDefault(require("dns"));
-const https_1 = __importDefault(require("https"));
-const tls_1 = __importDefault(require("tls"));
-const TmdbHtmlScraper_js_1 = require("./TmdbHtmlScraper.js");
-const models_js_1 = require("../database/models.js");
-const logger = new logger_js_1.Logger('TMDBScraper');
-dns_1.default.setServers(['8.8.8.8', '1.1.1.1']);
-class DnsAgent extends https_1.default.Agent {
+import { Logger } from '../utils/logger.js';
+import axios from 'axios';
+import * as cheerio from 'cheerio';
+import dns from 'dns';
+import https from 'https';
+import tls from 'tls';
+import { getTmdbTitlesViaHtml } from './TmdbHtmlScraper.js';
+import { ImdbTitleCache } from '../database/models.js';
+const logger = new Logger('TMDBScraper');
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+class DnsAgent extends https.Agent {
     createConnection(options, cb) {
         const hostname = options.hostname || options.host || '';
-        dns_1.default.resolve4(hostname, (err, addresses) => {
+        dns.resolve4(hostname, (err, addresses) => {
             if (err)
                 return cb(err);
-            const sock = tls_1.default.connect({ host: addresses[0], port: options.port || 443, servername: hostname, rejectUnauthorized: false }, () => cb(null, sock));
+            const sock = tls.connect({ host: addresses[0], port: options.port || 443, servername: hostname, rejectUnauthorized: false }, () => cb(null, sock));
             sock.on('error', cb);
         });
         return undefined;
@@ -61,13 +22,13 @@ class DnsAgent extends https_1.default.Agent {
 }
 const dnsAgent = new DnsAgent({ keepAlive: true });
 const lookupImdb = (hostname, _opts, cb) => {
-    dns_1.default.resolve4(hostname, (err, addresses) => {
+    dns.resolve4(hostname, (err, addresses) => {
         if (err)
             return cb(err);
         cb(null, addresses[0], 4);
     });
 };
-class ImdbScraperService {
+export class ImdbScraperService {
     static getInstance() {
         if (!ImdbScraperService.instance) {
             ImdbScraperService.instance = new ImdbScraperService();
@@ -125,7 +86,7 @@ class ImdbScraperService {
     }
     async getFromDbCache(imdbId, season) {
         try {
-            const row = await models_js_1.ImdbTitleCache.findOne({
+            const row = await ImdbTitleCache.findOne({
                 where: { imdbId, season },
                 attributes: ['titlesPt', 'titlesEn', 'year', 'episodeTitles', 'seasonEpisodeCounts', 'updatedAt'],
                 raw: true,
@@ -237,7 +198,7 @@ class ImdbScraperService {
             }
             const episodeTitlesLimpos = this.corrigirMojibake(data.episodeTitles ?? null);
             const seasonCountsLimpos = data.seasonEpisodeCounts ?? null;
-            await models_js_1.ImdbTitleCache.upsert({
+            await ImdbTitleCache.upsert({
                 imdbId,
                 season,
                 titlesPt,
@@ -268,7 +229,7 @@ class ImdbScraperService {
             const tmdbInfo = await this.findInTMDB(imdbId);
             if (!tmdbInfo) {
                 logger.debug('TMDB API offline, usando fallback HTML', { imdbId });
-                const htmlResult = await (0, TmdbHtmlScraper_js_1.getTmdbTitlesViaHtml)(imdbId);
+                const htmlResult = await getTmdbTitlesViaHtml(imdbId);
                 if (htmlResult) {
                     ImdbScraperService.setCache(cacheKey, { data: htmlResult, timestamp: Date.now() });
                     await this.saveToDbCache(imdbId, seasonKey, htmlResult);
@@ -401,7 +362,7 @@ class ImdbScraperService {
     async getEnglishTitleFromOmdb(imdbId) {
         try {
             const omdbUrl = `http://www.omdbapi.com/?i=${imdbId}&apikey=${process.env.OMDB_API_KEY || 'trilogy'}`;
-            const omdbResp = await axios_1.default.get(omdbUrl, { timeout: 5000 });
+            const omdbResp = await axios.get(omdbUrl, { timeout: 5000 });
             if (omdbResp.data?.Response === 'True' && omdbResp.data?.Title) {
                 return omdbResp.data.Title;
             }
@@ -412,7 +373,7 @@ class ImdbScraperService {
     }
     async findInTMDB(imdbId) {
         try {
-            const response = await axios_1.default.get(`${this.tmdbBaseUrl}/find/${imdbId}`, {
+            const response = await axios.get(`${this.tmdbBaseUrl}/find/${imdbId}`, {
                 params: {
                     api_key: this.tmdbApiKey,
                     external_source: 'imdb_id',
@@ -440,7 +401,7 @@ class ImdbScraperService {
             let mediaType = 'tv';
             for (const tipo of ['series', 'movie']) {
                 try {
-                    const r = await axios_1.default.get(`https://v3-cinemeta.strem.io/meta/${tipo}/${imdbId}.json`, { timeout: 10000 });
+                    const r = await axios.get(`https://v3-cinemeta.strem.io/meta/${tipo}/${imdbId}.json`, { timeout: 10000 });
                     if (r.data?.meta?.name) {
                         title = r.data.meta.name;
                         mediaType = tipo === 'series' ? 'tv' : 'movie';
@@ -453,7 +414,7 @@ class ImdbScraperService {
                 logger.debug('Cinemeta fallback: sem título', { imdbId });
                 return null;
             }
-            const searchRes = await axios_1.default.get(`https://www.themoviedb.org/search?query=${encodeURIComponent(title)}`, {
+            const searchRes = await axios.get(`https://www.themoviedb.org/search?query=${encodeURIComponent(title)}`, {
                 timeout: 15000,
                 headers: {
                     'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
@@ -479,7 +440,7 @@ class ImdbScraperService {
     async fetchDetailsFromTMDB(tmdbId, mediaType, langOverride) {
         try {
             const endpoint = mediaType === 'movie' ? 'movie' : 'tv';
-            const response = await axios_1.default.get(`${this.tmdbBaseUrl}/${endpoint}/${tmdbId}`, {
+            const response = await axios.get(`${this.tmdbBaseUrl}/${endpoint}/${tmdbId}`, {
                 params: { api_key: this.tmdbApiKey, language: langOverride || this.language },
                 timeout: 10000,
             });
@@ -492,7 +453,7 @@ class ImdbScraperService {
     }
     async fetchSeasonFromTMDB(tmdbId, season, langOverride) {
         try {
-            const response = await axios_1.default.get(`${this.tmdbBaseUrl}/tv/${tmdbId}/season/${season}`, {
+            const response = await axios.get(`${this.tmdbBaseUrl}/tv/${tmdbId}/season/${season}`, {
                 params: { api_key: this.tmdbApiKey, language: langOverride || this.language },
                 timeout: 10000,
             });
@@ -530,7 +491,7 @@ class ImdbScraperService {
     async scrapeImdbTitle(imdbId) {
         try {
             const url = `https://www.imdb.com/title/${imdbId}/`;
-            const res = await axios_1.default.get(url, {
+            const res = await axios.get(url, {
                 timeout: 10000,
                 httpsAgent: dnsAgent,
                 lookup: lookupImdb,
@@ -617,7 +578,6 @@ class ImdbScraperService {
         };
     }
 }
-exports.ImdbScraperService = ImdbScraperService;
 ImdbScraperService.globalCache = new Map();
 ImdbScraperService.MAX_CACHE_SIZE = 1000;
 ImdbScraperService.cleanupTimer = null;

@@ -1,15 +1,12 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.CamCleanupService = void 0;
-const sequelize_1 = require("sequelize");
-const models_js_1 = require("../../database/models.js");
-const logger_js_1 = require("../../utils/logger.js");
-const logger = new logger_js_1.Logger('CamCleanupService');
+import { Op } from 'sequelize';
+import { Torrent, sequelize } from '../../database/models.js';
+import { Logger } from '../../utils/logger.js';
+const logger = new Logger('CamCleanupService');
 const CAM_REGEX_SQL = '\\y(cam([\\s._-]?rip)?|hdcam|hd[\\s._-]?cam|hd[\\s._-]?ts|ts[\\s._-]?rip|telecine|telesync|workprint)\\y';
 const CAM_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 const BOOT_DELAY_MS = 5 * 60 * 1000;
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
-class CamCleanupService {
+export class CamCleanupService {
     constructor() {
         this.timer = null;
         this.isRunning = false;
@@ -76,11 +73,11 @@ class CamCleanupService {
         const start = Date.now();
         try {
             const cutoff = new Date(Date.now() - CAM_MAX_AGE_MS);
-            const removed = await models_js_1.Torrent.destroy({
+            const removed = await Torrent.destroy({
                 where: {
-                    [sequelize_1.Op.and]: [
-                        models_js_1.sequelize.literal(`title ~* '${CAM_REGEX_SQL}'`),
-                        { uploadDate: { [sequelize_1.Op.lt]: cutoff } },
+                    [Op.and]: [
+                        sequelize.literal(`title ~* '${CAM_REGEX_SQL}'`),
+                        { uploadDate: { [Op.lt]: cutoff } },
                     ],
                 },
             });
@@ -106,5 +103,4 @@ class CamCleanupService {
         }
     }
 }
-exports.CamCleanupService = CamCleanupService;
-exports.default = CamCleanupService;
+export default CamCleanupService;

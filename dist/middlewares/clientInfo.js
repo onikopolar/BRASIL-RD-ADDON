@@ -1,13 +1,6 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.clientInfoMiddleware = void 0;
-exports.extrairIp = extrairIp;
-const ua_parser_js_1 = require("ua-parser-js");
-const request_ip_1 = __importDefault(require("request-ip"));
-function extrairIp(req) {
+import { UAParser } from 'ua-parser-js';
+import requestIp from 'request-ip';
+export function extrairIp(req) {
     const cf = req.headers['cf-connecting-ip'];
     if (typeof cf === 'string' && cf.trim()) {
         return { ip: cf.trim(), source: 'cf-connecting-ip' };
@@ -31,17 +24,17 @@ function extrairIp(req) {
     if (typeof viaExpress === 'string' && viaExpress.trim()) {
         return { ip: viaExpress.trim(), source: 'req.ip' };
     }
-    const viaRequestIp = request_ip_1.default.getClientIp(req);
+    const viaRequestIp = requestIp.getClientIp(req);
     if (viaRequestIp && viaRequestIp !== '127.0.0.1' && viaRequestIp !== '::1') {
         return { ip: viaRequestIp, source: 'request-ip' };
     }
     return { ip: viaRequestIp || 'Desconhecido', source: 'socket' };
 }
-const clientInfoMiddleware = () => {
+export const clientInfoMiddleware = () => {
     return (req, res, next) => {
         const { ip: clientIp, source: ipSource } = extrairIp(req);
         const userAgent = req.headers['user-agent'] || '';
-        const parser = new ua_parser_js_1.UAParser(userAgent);
+        const parser = new UAParser(userAgent);
         const result = parser.getResult();
         const deviceType = result.device.type || 'desktop';
         const isBotCheck = /bot|crawler|spider|facebookexternalhit|Googlebot|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Sogou/i.test(userAgent);
@@ -67,4 +60,3 @@ const clientInfoMiddleware = () => {
         next();
     };
 };
-exports.clientInfoMiddleware = clientInfoMiddleware;

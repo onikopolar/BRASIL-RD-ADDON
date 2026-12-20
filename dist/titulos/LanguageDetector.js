@@ -1,13 +1,10 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.LanguageDetector = void 0;
-const logger_js_1 = require("../utils/logger.js");
-const TechnicalWords_js_1 = require("./TechnicalWords.js");
-class LanguageDetector {
+import { Logger } from '../utils/logger.js';
+import { isTechnicalWord, isInternationalReleaseGroup, isBrazilianReleaseGroup, INDICADORES_BRASIL_TORRENTS, INDICADORES_INTERNACIONAL_TORRENTS, } from './TechnicalWords.js';
+export class LanguageDetector {
     constructor() {
-        this.logger = new logger_js_1.Logger('LanguageDetector');
-        this.indicadoresPt = new Set(TechnicalWords_js_1.INDICADORES_BRASIL_TORRENTS.map(w => w.toLowerCase()));
-        this.indicadoresEn = new Set(TechnicalWords_js_1.INDICADORES_INTERNACIONAL_TORRENTS.map(w => w.toLowerCase()));
+        this.logger = new Logger('LanguageDetector');
+        this.indicadoresPt = new Set(INDICADORES_BRASIL_TORRENTS.map(w => w.toLowerCase()));
+        this.indicadoresEn = new Set(INDICADORES_INTERNACIONAL_TORRENTS.map(w => w.toLowerCase()));
     }
     static getInstance() {
         if (!LanguageDetector.instance) {
@@ -28,15 +25,15 @@ class LanguageDetector {
         for (const palavra of palavras) {
             if (/^\d+$/.test(palavra))
                 continue;
-            if (this.indicadoresEn.has(palavra) || (0, TechnicalWords_js_1.isInternationalReleaseGroup)(palavra)) {
+            if (this.indicadoresEn.has(palavra) || isInternationalReleaseGroup(palavra)) {
                 encontradasEn.push(palavra);
                 continue;
             }
-            if (this.indicadoresPt.has(palavra) || (0, TechnicalWords_js_1.isBrazilianReleaseGroup)(palavra)) {
+            if (this.indicadoresPt.has(palavra) || isBrazilianReleaseGroup(palavra)) {
                 encontradasPt.push(palavra);
                 continue;
             }
-            if ((0, TechnicalWords_js_1.isTechnicalWord)(palavra))
+            if (isTechnicalWord(palavra))
                 continue;
             desconhecidas.push(palavra);
         }
@@ -72,4 +69,3 @@ class LanguageDetector {
         return this.verificarIdioma(tituloTorrent).ehPortugues;
     }
 }
-exports.LanguageDetector = LanguageDetector;

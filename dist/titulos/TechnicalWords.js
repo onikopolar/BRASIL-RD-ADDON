@@ -1,25 +1,4 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.COLLECTION_WORDS_SERIES = exports.COLLECTION_WORDS_FILMES = exports.RANGE_TEMPORADA_REGEX = exports.INDICADORES_INTERNACIONAL_TORRENTS = exports.INDICADORES_BRASIL_TORRENTS = exports.BRAZILIAN_RELEASE_GROUPS = exports.INTERNATIONAL_TRACKERS = exports.INTERNATIONAL_RELEASE_GROUPS = exports.TECHNICAL_ACRONYMS = void 0;
-exports.isTechnicalWord = isTechnicalWord;
-exports.normalizarTexto = normalizarTexto;
-exports.isInternationalReleaseGroup = isInternationalReleaseGroup;
-exports.isInternationalTracker = isInternationalTracker;
-exports.isBrazilianReleaseGroup = isBrazilianReleaseGroup;
-exports.isCollectionTitle = isCollectionTitle;
-exports.containsInternationalIndicators = containsInternationalIndicators;
-exports.containsBrazilianIndicators = containsBrazilianIndicators;
-exports.getTechnicalWordsStats = getTechnicalWordsStats;
-exports.getPotentialSequelNumbers = getPotentialSequelNumbers;
-exports.extrairAno = extrairAno;
-exports.extrairTamanhoMagnets = extrairTamanhoMagnets;
-exports.extrairIdioma = extrairIdioma;
-exports.extrairNumeroParte = extrairNumeroParte;
-exports.temporadaAlvoNoRange = temporadaAlvoNoRange;
-exports.extrairRangeEpisodios = extrairRangeEpisodios;
-exports.calcularTokensRuido = calcularTokensRuido;
-exports.limparPorRaridade = limparPorRaridade;
-exports.TECHNICAL_ACRONYMS = [
+export const TECHNICAL_ACRONYMS = [
     'hdr', 'dv', 'hq', 'bd', 'dvd', 'tv', 'avc', 'hevc', 'aac', 'ac3', 'dts', 'imax', '3d',
     '5.1', '7.1', '2.0', '5.1ch', '7.1ch', '2ch', '1ch', 'hd', 'uhd', 'fhd', 'qhd', 'whd',
     'dd', 'ddp', 'dtsx', 'dtsma', 'lpcm', 'dsd', 'pcm', 'wav', 'flac', 'alac',
@@ -51,7 +30,7 @@ exports.TECHNICAL_ACRONYMS = [
     '480', '720', '1080', '2160',
     'download', 'baixar', 'assistir', 'online',
 ];
-exports.INTERNATIONAL_RELEASE_GROUPS = [
+export const INTERNATIONAL_RELEASE_GROUPS = [
     'skgtv', 'rartv', 'ettv', 'eztv', 'vtv', 'yts', 'yify', 'rarbg',
     'turbo', 'cakes', 'galaxyrg', 'ctrlhd', 'framestor', 'tayto', 'ntb',
     'cmrg', 'evolve', 'mteam', 'chd', 'hds', 'fum', 'tbs', 'flux', 'tgx',
@@ -63,13 +42,13 @@ exports.INTERNATIONAL_RELEASE_GROUPS = [
     'nogrp', 'nogroup', 'unknown',
     'ben', 'benth',
 ];
-exports.INTERNATIONAL_TRACKERS = [
+export const INTERNATIONAL_TRACKERS = [
     '1337x', 'torrentday', 'iptorrents', 'filelist', 'torrentleech',
     'demonoid', 'kickasstorrents', 'kat', 'thepiratebay', 'tpb',
     'limetorrents', 'zooqle', 'torrentz2', 'torrentdownloads', 'mononoke',
     'nyaa', 'anidex', 'tokyotosho', 'rutracker', 'nnmclub', 'rartv', 'bone', 'BONE',
 ];
-exports.BRAZILIAN_RELEASE_GROUPS = [
+export const BRAZILIAN_RELEASE_GROUPS = [
     'bludv', 'blu-dv', 'mkvplus', 'mkv+', 'comando', 'comando1', 'cmdtv', 'cmdb',
     'dhg', 'divulgahd', 'legiahd', 'baixar', 'download', 'brasil',
     'seriesbr', 'filmesbr', 'bluraybr', 'hdbr',
@@ -80,15 +59,15 @@ exports.BRAZILIAN_RELEASE_GROUPS = [
     'franquia', 'saga', 'duologia',
 ];
 const _ALL_NON_TITLE_WORDS = new Set([
-    ...exports.TECHNICAL_ACRONYMS,
-    ...exports.BRAZILIAN_RELEASE_GROUPS,
-    ...exports.INTERNATIONAL_RELEASE_GROUPS,
-    ...exports.INTERNATIONAL_TRACKERS,
+    ...TECHNICAL_ACRONYMS,
+    ...BRAZILIAN_RELEASE_GROUPS,
+    ...INTERNATIONAL_RELEASE_GROUPS,
+    ...INTERNATIONAL_TRACKERS,
 ].map(w => w.toLowerCase()));
-function isTechnicalWord(word) {
+export function isTechnicalWord(word) {
     return _ALL_NON_TITLE_WORDS.has(word.toLowerCase());
 }
-function normalizarTexto(texto) {
+export function normalizarTexto(texto) {
     return texto
         .toLowerCase()
         .normalize('NFD')
@@ -115,16 +94,16 @@ function normalizarTexto(texto) {
         .replace(/\s+/g, ' ')
         .trim();
 }
-function isInternationalReleaseGroup(word) {
-    return exports.INTERNATIONAL_RELEASE_GROUPS.includes(word.toLowerCase());
+export function isInternationalReleaseGroup(word) {
+    return INTERNATIONAL_RELEASE_GROUPS.includes(word.toLowerCase());
 }
-function isInternationalTracker(word) {
-    return exports.INTERNATIONAL_TRACKERS.includes(word.toLowerCase());
+export function isInternationalTracker(word) {
+    return INTERNATIONAL_TRACKERS.includes(word.toLowerCase());
 }
-function isBrazilianReleaseGroup(word) {
-    return exports.BRAZILIAN_RELEASE_GROUPS.includes(word.toLowerCase());
+export function isBrazilianReleaseGroup(word) {
+    return BRAZILIAN_RELEASE_GROUPS.includes(word.toLowerCase());
 }
-exports.INDICADORES_BRASIL_TORRENTS = [
+export const INDICADORES_BRASIL_TORRENTS = [
     'dublado', 'dublada', 'dublagem',
     'dual', 'dual audio',
     'nacional',
@@ -134,7 +113,7 @@ exports.INDICADORES_BRASIL_TORRENTS = [
     'por', 'pb',
     'temporada', 'completa', 'completo', 'AZTORRENTS',
 ];
-exports.INDICADORES_INTERNACIONAL_TORRENTS = [
+export const INDICADORES_INTERNACIONAL_TORRENTS = [
     'vo', 'ov',
     'legendado', 'legendada', 'legenda',
     'lege',
@@ -143,27 +122,27 @@ exports.INDICADORES_INTERNACIONAL_TORRENTS = [
     'g4ris', 'rartv', 'ntb', 'bone', 'BONE', 'ION10', '10bit', 'CM', 'RDNYB', 'DCPRiP',
     'legedando', 'legedanda', 'legedados', 'legedadas',
 ];
-exports.RANGE_TEMPORADA_REGEX = /\b(\d{1,2})\s*[ªº°]?\s*(?:a|ao|aos|ate|-|–|—|~)\s*(\d{1,2})\s*[ªº°]?\s*temporadas?\b/i;
-exports.COLLECTION_WORDS_FILMES = new Set([
+export const RANGE_TEMPORADA_REGEX = /\b(\d{1,2})\s*[ªº°]?\s*(?:a|ao|aos|ate|-|–|—|~)\s*(\d{1,2})\s*[ªº°]?\s*temporadas?\b/i;
+export const COLLECTION_WORDS_FILMES = new Set([
     'trilogia', 'colecao', 'coleção', 'quadrilogy', 'quadrilogia',
     'coletanea', 'franquia', 'duologia', 'Colection',
     'collection', 'complete collection', 'the complete collection',
     'movie collection', 'film collection', 'coletania', 'completa',
     'todos os filmes', 'all movies', 'all films', 'todos filmes',
 ]);
-exports.COLLECTION_WORDS_SERIES = new Set([
+export const COLLECTION_WORDS_SERIES = new Set([
     'todas as temporadas', 'season pack', 'pack completo',
     'complete series', 'full collection', 'extended collection',
-    exports.RANGE_TEMPORADA_REGEX,
+    RANGE_TEMPORADA_REGEX,
 ]);
 function palavrasDeColecao(tipo) {
     if (tipo === 'series' || tipo === 'tv')
-        return exports.COLLECTION_WORDS_SERIES;
+        return COLLECTION_WORDS_SERIES;
     if (tipo === 'movie')
-        return exports.COLLECTION_WORDS_FILMES;
-    return new Set([...exports.COLLECTION_WORDS_FILMES, ...exports.COLLECTION_WORDS_SERIES]);
+        return COLLECTION_WORDS_FILMES;
+    return new Set([...COLLECTION_WORDS_FILMES, ...COLLECTION_WORDS_SERIES]);
 }
-function isCollectionTitle(title, tipo) {
+export function isCollectionTitle(title, tipo) {
     if (!title)
         return false;
     const normalizado = normalizarTexto(title);
@@ -191,14 +170,14 @@ function isCollectionTitle(title, tipo) {
     }
     return false;
 }
-function containsInternationalIndicators(title) {
+export function containsInternationalIndicators(title) {
     const lowerTitle = title.toLowerCase();
     const foundIndicators = [];
-    for (const group of exports.INTERNATIONAL_RELEASE_GROUPS) {
+    for (const group of INTERNATIONAL_RELEASE_GROUPS) {
         if (lowerTitle.includes(group))
             foundIndicators.push(group);
     }
-    for (const tracker of exports.INTERNATIONAL_TRACKERS) {
+    for (const tracker of INTERNATIONAL_TRACKERS) {
         if (lowerTitle.includes(tracker))
             foundIndicators.push(tracker);
     }
@@ -211,10 +190,10 @@ function containsInternationalIndicators(title) {
     }
     return { isInternational: false, indicators: [], reason: 'Nenhum indicador internacional encontrado' };
 }
-function containsBrazilianIndicators(title) {
+export function containsBrazilianIndicators(title) {
     const lowerTitle = title.toLowerCase();
     const foundIndicators = [];
-    for (const group of exports.BRAZILIAN_RELEASE_GROUPS) {
+    for (const group of BRAZILIAN_RELEASE_GROUPS) {
         if (lowerTitle.includes(group))
             foundIndicators.push(group);
     }
@@ -242,18 +221,18 @@ function containsBrazilianIndicators(title) {
     }
     return { isBrazilian: false, indicators: [], reason: 'Nenhum indicador brasileiro encontrado' };
 }
-function getTechnicalWordsStats() {
+export function getTechnicalWordsStats() {
     return {
-        totalAcronyms: exports.TECHNICAL_ACRONYMS.length,
-        totalCombined: exports.TECHNICAL_ACRONYMS.length,
-        internationalReleaseGroups: exports.INTERNATIONAL_RELEASE_GROUPS.length,
-        internationalTrackers: exports.INTERNATIONAL_TRACKERS.length,
-        brazilianReleaseGroups: exports.BRAZILIAN_RELEASE_GROUPS.length,
+        totalAcronyms: TECHNICAL_ACRONYMS.length,
+        totalCombined: TECHNICAL_ACRONYMS.length,
+        internationalReleaseGroups: INTERNATIONAL_RELEASE_GROUPS.length,
+        internationalTrackers: INTERNATIONAL_TRACKERS.length,
+        brazilianReleaseGroups: BRAZILIAN_RELEASE_GROUPS.length,
         version: '1.8.0',
         description: 'EpisodeRange como intervalo (seasonStart/seasonEnd); ranges "1ª À 5ª"/"S01-S05"; raridade de tokens; extração de número de parte',
     };
 }
-function getPotentialSequelNumbers(title) {
+export function getPotentialSequelNumbers(title) {
     const lower = title.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const spaceTokens = lower
         .replace(/[^\w\s.]/g, ' ')
@@ -296,7 +275,7 @@ function getPotentialSequelNumbers(title) {
     }
     return [...new Set(result)];
 }
-function extrairAno(texto) {
+export function extrairAno(texto) {
     if (!texto)
         return undefined;
     const textoLimpo = texto
@@ -319,21 +298,25 @@ function extrairAno(texto) {
     });
     return anos.length > 0 ? anos : undefined;
 }
-function extrairTamanhoMagnets(contextoSize) {
+export function extrairTamanhoMagnets(contextoSize) {
     const pegarOSize = /\d+(\.\d+)?\sGB/i;
     const pegarSizeMagnet = contextoSize.match(pegarOSize)?.[0];
     return pegarSizeMagnet;
 }
-function extrairIdioma(idioma) {
+export function extrairIdioma(idioma) {
     let textoNormalizado = normalizarTexto(idioma);
-    const pegarFormatos = ["Dual Áudio", "Nacional", 'Legendado', "Dublado",];
-    let acharFormato = pegarFormatos.find(function (contem) {
-        let normalizarArray = normalizarTexto(contem);
-        return textoNormalizado.includes(normalizarArray);
+    const pegarFormatos = [
+        { nome: "Dual Áudio", regex: /\bdual[\s-]?[aá]udio\b/ },
+        { nome: "Nacional", regex: /\bnacionais?\b/ },
+        { nome: "Legendado", regex: /\blegendad[ao]s?\b/ },
+        { nome: "Dublado", regex: /\bdublad[ao]s?\b/ },
+    ];
+    let acharFormato = pegarFormatos.find(function (formato) {
+        return formato.regex.test(textoNormalizado);
     });
-    return acharFormato ?? 'desconhecido';
+    return acharFormato ? acharFormato.nome : 'desconhecido';
 }
-function extrairNumeroParte(titulo) {
+export function extrairNumeroParte(titulo) {
     if (!titulo)
         return null;
     const t = normalizarTexto(titulo);
@@ -367,7 +350,7 @@ function _isAudioChannelInOriginal(originalTitle, num) {
     }
     return false;
 }
-function temporadaAlvoNoRange(range, targetSeason) {
+export function temporadaAlvoNoRange(range, targetSeason) {
     if (targetSeason === undefined || targetSeason === null)
         return true;
     if (!range)
@@ -376,7 +359,7 @@ function temporadaAlvoNoRange(range, targetSeason) {
         return true;
     return targetSeason >= range.seasonStart && targetSeason <= range.seasonEnd;
 }
-function extrairRangeEpisodios(title) {
+export function extrairRangeEpisodios(title) {
     if (!title)
         return null;
     const t = title
@@ -529,7 +512,7 @@ function extrairRangeEpisodios(title) {
         const s = parseInt(xOnly[1]);
         return { seasonStart: s, seasonEnd: s, episodeStart: 0, episodeEnd: 0 };
     }
-    const ordinalRange = t.match(exports.RANGE_TEMPORADA_REGEX);
+    const ordinalRange = t.match(RANGE_TEMPORADA_REGEX);
     if (ordinalRange) {
         const start = parseInt(ordinalRange[1]);
         const end = parseInt(ordinalRange[2]);
@@ -575,7 +558,7 @@ function extrairRangeEpisodios(title) {
     }
     return null;
 }
-function calcularTokensRuido(titulos, limiar = 0.7) {
+export function calcularTokensRuido(titulos, limiar = 0.7) {
     if (titulos.length === 0)
         return new Set();
     const contagem = new Map();
@@ -593,7 +576,7 @@ function calcularTokensRuido(titulos, limiar = 0.7) {
     }
     return ruido;
 }
-function limparPorRaridade(titulo, ruido) {
+export function limparPorRaridade(titulo, ruido) {
     const tokens = normalizarTexto(titulo).split(' ').filter(w => w.length > 0);
     const uteis = tokens.filter(t => !ruido.has(t) && !isTechnicalWord(t));
     return uteis.join(' ');

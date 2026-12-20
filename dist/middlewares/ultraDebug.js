@@ -1,15 +1,9 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.configureDebugMiddleware = exports.manifestDebugMiddleware = exports.ultraDebugMiddleware = void 0;
-const logger_js_1 = require("../utils/logger.js");
-const crypto_1 = __importDefault(require("crypto"));
-const clientInfo_js_1 = require("./clientInfo.js");
-const logger = new logger_js_1.Logger('ULTRA-DEBUG');
-const manifestLogger = new logger_js_1.Logger('MANIFEST-DEBUG');
-const configureLogger = new logger_js_1.Logger('CONFIGURE-DEBUG');
+import { Logger } from '../utils/logger.js';
+import crypto from 'crypto';
+import { extrairIp } from './clientInfo.js';
+const logger = new Logger('ULTRA-DEBUG');
+const manifestLogger = new Logger('MANIFEST-DEBUG');
+const configureLogger = new Logger('CONFIGURE-DEBUG');
 const SKIP_PATHS = ['/health', '/metrics', '/favicon.ico', '/cache/status'];
 const SENSITIVE_KEY_PATTERNS = [
     'apikey', 'api_key', 'token', 'authorization', 'password', 'secret', 'rd_key', 'torbox',
@@ -65,7 +59,7 @@ function shouldSkipPath(path) {
     return SKIP_PATHS.some(p => path === p || path.startsWith(p));
 }
 function generateRequestId() {
-    return crypto_1.default.randomUUID().substring(0, 8);
+    return crypto.randomUUID().substring(0, 8);
 }
 function logResponse(requestId, res, startTime, body, type, shouldSkip) {
     if (shouldSkip)
@@ -85,14 +79,14 @@ function createInfoMiddleware(log, mensagem) {
         next();
     };
 }
-const ultraDebugMiddleware = () => {
+export const ultraDebugMiddleware = () => {
     return (req, res, next) => {
         const requestId = generateRequestId();
         req._ultraDebugId = requestId;
         const startTime = Date.now();
         const shouldSkip = shouldSkipPath(req.path);
         if (!shouldSkip) {
-            const { ip, source } = (0, clientInfo_js_1.extrairIp)(req);
+            const { ip, source } = extrairIp(req);
             logger.debug(`▶ REQUEST #${requestId} ${req.method} ${maskUrl(req.path)}`, {
                 ip,
                 ipSource: source,
@@ -127,8 +121,5 @@ const ultraDebugMiddleware = () => {
         next();
     };
 };
-exports.ultraDebugMiddleware = ultraDebugMiddleware;
-const manifestDebugMiddleware = () => createInfoMiddleware(manifestLogger, ' MANIFEST SOLICITADO');
-exports.manifestDebugMiddleware = manifestDebugMiddleware;
-const configureDebugMiddleware = () => createInfoMiddleware(configureLogger, ' PÁGINA DE CONFIGURAÇÃO SOLICITADA');
-exports.configureDebugMiddleware = configureDebugMiddleware;
+export const manifestDebugMiddleware = () => createInfoMiddleware(manifestLogger, ' MANIFEST SOLICITADO');
+export const configureDebugMiddleware = () => createInfoMiddleware(configureLogger, ' PÁGINA DE CONFIGURAÇÃO SOLICITADA');

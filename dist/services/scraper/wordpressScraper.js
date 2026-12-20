@@ -1,76 +1,31 @@
-"use strict";
-var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    var desc = Object.getOwnPropertyDescriptor(m, k);
-    if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
-      desc = { enumerable: true, get: function() { return m[k]; } };
-    }
-    Object.defineProperty(o, k2, desc);
-}) : (function(o, m, k, k2) {
-    if (k2 === undefined) k2 = k;
-    o[k2] = m[k];
-}));
-var __setModuleDefault = (this && this.__setModuleDefault) || (Object.create ? (function(o, v) {
-    Object.defineProperty(o, "default", { enumerable: true, value: v });
-}) : function(o, v) {
-    o["default"] = v;
-});
-var __importStar = (this && this.__importStar) || (function () {
-    var ownKeys = function(o) {
-        ownKeys = Object.getOwnPropertyNames || function (o) {
-            var ar = [];
-            for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) ar[ar.length] = k;
-            return ar;
-        };
-        return ownKeys(o);
-    };
-    return function (mod) {
-        if (mod && mod.__esModule) return mod;
-        var result = {};
-        if (mod != null) for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result, mod, k[i]);
-        __setModuleDefault(result, mod);
-        return result;
-    };
-})();
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.WordPressScraper = exports.jsonAxiosConfig = exports.WP_SITES = exports.lookupCustomizado = exports.agenteHttps = exports.dnsAgent = exports.DnsAgent = exports.logger = exports.QUALIDADE_PURA_REGEX = exports.LEGENDADO_CABECALHO_REGEX = exports.LEGENDADO_REGEX = exports.CAT_SERIES = exports.CAT_FILMES = void 0;
-exports.limparEspacos = limparEspacos;
-exports.truncar = truncar;
-exports.decodeHtmlEntities = decodeHtmlEntities;
-exports.wpNegativeClear = wpNegativeClear;
-exports.wpNegativeStats = wpNegativeStats;
-exports.criarLookup = criarLookup;
-const axios_1 = __importDefault(require("axios"));
-const cheerio = __importStar(require("cheerio"));
-const dns_1 = __importDefault(require("dns"));
-const https_1 = __importDefault(require("https"));
-const tls_1 = __importDefault(require("tls"));
-const logger_js_1 = require("../../utils/logger.js");
-const qualityDetector_js_1 = require("../../lib/qualityDetector.js");
-const magnetHelper_js_1 = require("../../magnet/magnetHelper.js");
-const CacheService_js_1 = require("../../debrid/CacheService.js");
-const TechnicalWords_js_1 = require("../../titulos/TechnicalWords.js");
-const SimilarityCalculator_js_1 = require("../../titulos/SimilarityCalculator.js");
-exports.CAT_FILMES = 38;
-exports.CAT_SERIES = 43;
-exports.LEGENDADO_REGEX = new RegExp('\\b(' + TechnicalWords_js_1.INDICADORES_INTERNACIONAL_TORRENTS
+import axios from 'axios';
+import * as cheerio from 'cheerio';
+import dns from 'dns';
+import https from 'https';
+import tls from 'tls';
+import { Logger } from '../../utils/logger.js';
+import { QualityDetector } from '../../lib/qualityDetector.js';
+import { analisarMagnet } from '../../magnet/magnetHelper.js';
+import { CacheService } from '../../debrid/CacheService.js';
+import { INDICADORES_INTERNACIONAL_TORRENTS, extrairRangeEpisodios, normalizarTexto, isCollectionTitle, temporadaAlvoNoRange, extrairAno } from '../../titulos/TechnicalWords.js';
+import { SimilarityCalculator } from '../../titulos/SimilarityCalculator.js';
+export const CAT_FILMES = 38;
+export const CAT_SERIES = 43;
+export const LEGENDADO_REGEX = new RegExp('\\b(' + INDICADORES_INTERNACIONAL_TORRENTS
     .filter(w => /^leg/i.test(w))
     .join('|') + ')\\b', 'i');
-exports.LEGENDADO_CABECALHO_REGEX = /\blegendad[ao]s?\b/i;
-exports.QUALIDADE_PURA_REGEX = /^\s*(?:qualidade:?\s*)?(\d{3,4}p|4k|uhd|full\s*hd)\s*$/i;
-exports.logger = new logger_js_1.Logger('WordPressScraper');
+export const LEGENDADO_CABECALHO_REGEX = /\blegendad[ao]s?\b/i;
+export const QUALIDADE_PURA_REGEX = /^\s*(?:qualidade:?\s*)?(\d{3,4}p|4k|uhd|full\s*hd)\s*$/i;
+export const logger = new Logger('WordPressScraper');
 const LYRA_MARK = 'data-lyra-h';
-dns_1.default.setServers(['8.8.8.8', '1.1.1.1']);
-function limparEspacos(texto) {
+dns.setServers(['8.8.8.8', '1.1.1.1']);
+export function limparEspacos(texto) {
     return texto.trim().replace(/\s+/g, ' ');
 }
-function truncar(texto, max = 40) {
+export function truncar(texto, max = 40) {
     return texto.substring(0, max);
 }
-function decodeHtmlEntities(texto) {
+export function decodeHtmlEntities(texto) {
     if (!texto || (!texto.includes('&') && !texto.includes('&#')))
         return texto;
     return texto
@@ -109,10 +64,10 @@ function wpNegativeMark(key, ttlMs = WP_NEGATIVE_TTL_MS) {
     }
     wpNegativeStore.set(key, { ts: Date.now(), ttlMs, hits: 0 });
 }
-function wpNegativeClear() {
+export function wpNegativeClear() {
     wpNegativeStore.clear();
 }
-function wpNegativeStats() {
+export function wpNegativeStats() {
     const agora = Date.now();
     return {
         size: wpNegativeStore.size,
@@ -127,13 +82,13 @@ function wpNegativeStats() {
         })),
     };
 }
-class DnsAgent extends https_1.default.Agent {
+export class DnsAgent extends https.Agent {
     createConnection(options, cb) {
         const hostname = options.hostname || options.host || '';
-        dns_1.default.resolve4(hostname, (err, addresses) => {
+        dns.resolve4(hostname, (err, addresses) => {
             if (err)
                 return cb(err);
-            const sock = tls_1.default.connect({
+            const sock = tls.connect({
                 host: addresses[0],
                 port: options.port || 443,
                 servername: hostname,
@@ -144,20 +99,19 @@ class DnsAgent extends https_1.default.Agent {
         return undefined;
     }
 }
-exports.DnsAgent = DnsAgent;
-exports.dnsAgent = new DnsAgent({ keepAlive: true });
-exports.agenteHttps = exports.dnsAgent;
-function criarLookup() {
+export const dnsAgent = new DnsAgent({ keepAlive: true });
+export const agenteHttps = dnsAgent;
+export function criarLookup() {
     return (hostname, _opts, cb) => {
-        dns_1.default.resolve4(hostname, (err, addresses) => {
+        dns.resolve4(hostname, (err, addresses) => {
             if (err)
                 return cb(err);
             cb(null, addresses[0], 4);
         });
     };
 }
-exports.lookupCustomizado = criarLookup();
-exports.WP_SITES = [
+export const lookupCustomizado = criarLookup();
+export const WP_SITES = [
     {
         name: 'Comando Torrents',
         baseUrl: 'https://comando1.com',
@@ -165,32 +119,32 @@ exports.WP_SITES = [
         timeout: 15000,
     },
 ];
-exports.jsonAxiosConfig = {
+export const jsonAxiosConfig = {
     timeout: 15000,
-    httpsAgent: exports.dnsAgent,
-    lookup: exports.lookupCustomizado,
+    httpsAgent: dnsAgent,
+    lookup: lookupCustomizado,
     headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36',
         'Accept': 'application/json',
         'Accept-Language': 'pt-BR,pt;q=0.9,en;q=0.5',
     },
 };
-class WordPressScraper {
+export class WordPressScraper {
     constructor() {
         this.POST_BATCH_SIZE = 3;
         this.PROTECTOR_BATCH_SIZE = 5;
         this.MAGNET_CACHE_TTL = 30 * 60 * 1000;
-        this.qualityDetector = new qualityDetector_js_1.QualityDetector();
-        this.magnetCache = new CacheService_js_1.CacheService();
-        this.similarity = SimilarityCalculator_js_1.SimilarityCalculator.getInstance();
+        this.qualityDetector = new QualityDetector();
+        this.magnetCache = new CacheService();
+        this.similarity = SimilarityCalculator.getInstance();
     }
     async search(query, type, targetSeason, searchQueries, imdbId, mediaType) {
         const queriesParaBusca = searchQueries && searchQueries.length > 0
             ? searchQueries
             : [query];
-        const activeSites = exports.WP_SITES.filter(s => s.priority > 0).sort((a, b) => b.priority - a.priority);
+        const activeSites = WP_SITES.filter(s => s.priority > 0).sort((a, b) => b.priority - a.priority);
         for (const q of queriesParaBusca) {
-            exports.logger.debug(`search query="${q}"`);
+            logger.debug(`search query="${q}"`);
             const respostas = await Promise.all(activeSites.map(async (site) => {
                 const ncKey = wpNegativeKey(site.name, q, {
                     type,
@@ -198,25 +152,25 @@ class WordPressScraper {
                     mediaType: mediaType ?? null,
                 });
                 if (wpNegativeIsBlocked(ncKey)) {
-                    exports.logger.debug(`WP: negative cache HIT | site=${site.name} | "${truncar(q)}"`);
+                    logger.debug(`WP: negative cache HIT | site=${site.name} | "${truncar(q)}"`);
                     return [];
                 }
                 try {
                     const r = await this.searchSite(site, q, type, targetSeason, searchQueries, imdbId, mediaType);
                     if (r.length === 0) {
                         wpNegativeMark(ncKey);
-                        exports.logger.info(`WP: 0 resultados, cacheado negativo | site=${site.name} | "${truncar(q)}"`);
+                        logger.info(`WP: 0 resultados, cacheado negativo | site=${site.name} | "${truncar(q)}"`);
                     }
                     return r;
                 }
                 catch (err) {
-                    exports.logger.warn(`site falhou`, { site: site.name, query: q, error: err.code || err.message });
+                    logger.warn(`site falhou`, { site: site.name, query: q, error: err.code || err.message });
                     return [];
                 }
             }));
             const resultados = respostas.flat();
             if (resultados.length > 0) {
-                exports.logger.debug(`query "${q}" retornou ${resultados.length}`);
+                logger.debug(`query "${q}" retornou ${resultados.length}`);
                 return resultados;
             }
         }
@@ -224,10 +178,10 @@ class WordPressScraper {
     }
     async searchSite(site, query, type, targetSeason, searchQueries, imdbId, mediaType) {
         const searchQuery = query.trim();
-        const catId = type === 'movie' ? exports.CAT_FILMES : exports.CAT_SERIES;
+        const catId = type === 'movie' ? CAT_FILMES : CAT_SERIES;
         const searchUrl = `${site.baseUrl}/wp-json/wp/v2/posts?search=${encodeURIComponent(searchQuery)}&per_page=100&_fields=id,title,link&categories=${catId}`;
-        exports.logger.debug(`GET posts search="${searchQuery}" cat=${catId}`);
-        const response = await axios_1.default.get(searchUrl, exports.jsonAxiosConfig);
+        logger.debug(`GET posts search="${searchQuery}" cat=${catId}`);
+        const response = await axios.get(searchUrl, jsonAxiosConfig);
         const posts = response.data;
         const postItems = [];
         for (const post of posts) {
@@ -241,17 +195,17 @@ class WordPressScraper {
                 url: post.link,
             });
         }
-        const queryRange = (0, TechnicalWords_js_1.extrairRangeEpisodios)(searchQuery);
+        const queryRange = extrairRangeEpisodios(searchQuery);
         const querySeason = targetSeason ?? queryRange?.seasonStart;
         const frases = this.montarFrasesDeBusca(searchQuery, searchQueries);
         const relevantPosts = postItems.filter(post => this.postRelevante(post, querySeason, frases, site.name, mediaType));
-        exports.logger.debug(`posts API=${postItems.length} relevantes=${relevantPosts.length} season=${querySeason ?? '-'}`);
+        logger.debug(`posts API=${postItems.length} relevantes=${relevantPosts.length} season=${querySeason ?? '-'}`);
         const results = [];
         for (let i = 0; i < relevantPosts.length; i += this.POST_BATCH_SIZE) {
             const batch = relevantPosts.slice(i, i + this.POST_BATCH_SIZE);
             const batchPromises = batch.map(post => this.scrapePostApi(post.id, post.title, site.name, type, imdbId, mediaType)
                 .catch(err => {
-                exports.logger.warn(`post falhou`, { post: truncar(post.title, 50), error: err.message });
+                logger.warn(`post falhou`, { post: truncar(post.title, 50), error: err.message });
                 return [];
             }));
             const batchResults = await Promise.all(batchPromises);
@@ -265,14 +219,14 @@ class WordPressScraper {
                     r.season = querySeason;
             }
         }
-        exports.logger.debug(`site=${site.name} total=${results.length}`);
+        logger.debug(`site=${site.name} total=${results.length}`);
         return results;
     }
     montarFrasesDeBusca(searchQuery, searchQueries) {
         const allQueries = new Set([searchQuery, ...(searchQueries || [])]);
         const frases = new Set();
         for (const q of allQueries) {
-            const phrase = (0, TechnicalWords_js_1.normalizarTexto)(q
+            const phrase = normalizarTexto(q
                 .replace(/\b\d+[ªº°]?\s*temporada\b/gi, '')
                 .replace(/\btemporada\s*\d+\b/gi, '')
                 .replace(/\bseason\s*\d+\b/gi, ''));
@@ -286,31 +240,31 @@ class WordPressScraper {
         if (/\blist[aã]o\b/i.test(lowerTitle))
             return false;
         if (querySeason) {
-            const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(post.title);
-            if (!(0, TechnicalWords_js_1.temporadaAlvoNoRange)(range, querySeason))
+            const range = extrairRangeEpisodios(post.title);
+            if (!temporadaAlvoNoRange(range, querySeason))
                 return false;
         }
         const resultado = this.similarity.preFiltroContem([...frases], post.title);
-        const isCollection = (0, TechnicalWords_js_1.isCollectionTitle)(post.title, mediaType);
+        const isCollection = isCollectionTitle(post.title, mediaType);
         if (!resultado.match && !isCollection) {
-            exports.logger.debug(`post rejeitado`, { score: resultado.score.toFixed(2), titulo: truncar(post.title, 60) });
+            logger.debug(`post rejeitado`, { score: resultado.score.toFixed(2), titulo: truncar(post.title, 60) });
             return false;
         }
         if (!resultado.match && isCollection) {
-            exports.logger.debug(`coleção aceita pré-filtro`, { titulo: truncar(post.title, 60), mediaType: mediaType ?? '-' });
+            logger.debug(`coleção aceita pré-filtro`, { titulo: truncar(post.title, 60), mediaType: mediaType ?? '-' });
             return true;
         }
-        exports.logger.debug(`post aceito`, { score: resultado.score.toFixed(2), frase: resultado.fraseVencedora || '-', titulo: truncar(post.title, 60) });
+        logger.debug(`post aceito`, { score: resultado.score.toFixed(2), frase: resultado.fraseVencedora || '-', titulo: truncar(post.title, 60) });
         return true;
     }
     classificarTextoIdioma(texto) {
-        const t = (0, TechnicalWords_js_1.normalizarTexto)(texto);
+        const t = normalizarTexto(texto);
         return {
             temNacional: /\bnacional\b/.test(t),
             temDual: /\bdual\b/.test(t),
             temAudio: /\baudio\b/.test(t),
             temDublado: /\bdublado\b|\bdublada\b|\bdublagem\b/.test(t),
-            temLegendado: exports.LEGENDADO_CABECALHO_REGEX.test(texto),
+            temLegendado: LEGENDADO_CABECALHO_REGEX.test(texto),
             temLegendaSubstantivo: /\blegenda\b/i.test(texto),
         };
     }
@@ -386,7 +340,7 @@ class WordPressScraper {
     cleanHtmlTitle(parentText, linkText, qualityOverride) {
         if (!parentText)
             return '';
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(parentText);
+        const range = extrairRangeEpisodios(parentText);
         if (!range)
             return '';
         if (range.episodeStart === 0 && range.seasonStart === 0)
@@ -417,7 +371,7 @@ class WordPressScraper {
         if (!texto)
             return { qualidade: null, titulo: null };
         return {
-            qualidade: exports.QUALIDADE_PURA_REGEX.test(texto) ? texto : null,
+            qualidade: QUALIDADE_PURA_REGEX.test(texto) ? texto : null,
             titulo: this.pareceTituloDeItem(texto) ? texto : null,
         };
     }
@@ -476,7 +430,7 @@ class WordPressScraper {
             return false;
         if (!/[a-zA-ZÀ-ÿ]/.test(texto))
             return false;
-        if (exports.QUALIDADE_PURA_REGEX.test(texto))
+        if (QUALIDADE_PURA_REGEX.test(texto))
             return false;
         if (/^(assistir|baixar|download|ver|trailer|sinopse|informa[çc]|caso haja|k-lite|codec)/i.test(texto))
             return false;
@@ -485,7 +439,7 @@ class WordPressScraper {
         return true;
     }
     detectSectionType(text) {
-        const t = (0, TechnicalWords_js_1.normalizarTexto)(text).trim();
+        const t = normalizarTexto(text).trim();
         if (/^(assistir|baixar|download|ver|trailer)\b/i.test(t))
             return 'OUTRO';
         if (/^\p{L}{2,15}\s*:\s*\S/iu.test(text.trim()))
@@ -512,7 +466,7 @@ class WordPressScraper {
         const pos = content.indexOf($el.toString());
         if (pos === -1)
             return null;
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(texto);
+        const range = extrairRangeEpisodios(texto);
         const season = range && range.seasonStart > 0 && range.seasonStart === range.seasonEnd
             ? range.seasonStart
             : null;
@@ -526,7 +480,7 @@ class WordPressScraper {
             if (c)
                 candidatos.push(c);
         });
-        exports.logger.debug(`findSections candidatos brutos=${candidatos.length}`);
+        logger.debug(`findSections candidatos brutos=${candidatos.length}`);
         const filtrados = candidatos.filter(cab => !candidatos.some(outro => outro !== cab && $(outro.el).find(cab.el).length > 0));
         filtrados.sort((a, b) => a.pos - b.pos);
         const secoes = [];
@@ -653,26 +607,26 @@ class WordPressScraper {
             });
         }
         if (allMagnetAnchors.length > 0) {
-            exports.logger.debug(`atribuição | brutos=${allMagnetAnchors.length} | DUAL=${stats.DUAL} LEGENDADO=${stats.LEGENDADO} NONE=${stats.NONE}`);
+            logger.debug(`atribuição | brutos=${allMagnetAnchors.length} | DUAL=${stats.DUAL} LEGENDADO=${stats.LEGENDADO} NONE=${stats.NONE}`);
         }
         return resultados;
     }
     async scrapePostApi(postId, postTitle, provider, type, imdbId, mediaType) {
         const postUrl = `https://comando1.com/wp-json/wp/v2/posts/${postId}?_fields=id,title,link,content`;
-        const response = await axios_1.default.get(postUrl, exports.jsonAxiosConfig);
+        const response = await axios.get(postUrl, jsonAxiosConfig);
         const post = response.data;
         const titleRenderedBruto = post.title?.rendered || postTitle;
         const titleRendered = decodeHtmlEntities(titleRenderedBruto);
         const contentHtmlOriginal = post.content?.rendered || '';
         if (!contentHtmlOriginal) {
-            exports.logger.warn(`post sem conteúdo`, { postId });
+            logger.warn(`post sem conteúdo`, { postId });
             return [];
         }
         let imdbConfirmed = false;
         if (imdbId) {
             const imdbIdDoPost = contentHtmlOriginal.match(/imdb\.com\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?title\/(tt\d+)/i)?.[1] || null;
             if (imdbIdDoPost) {
-                const isCollection = (0, TechnicalWords_js_1.isCollectionTitle)(titleRendered, mediaType);
+                const isCollection = isCollectionTitle(titleRendered, mediaType);
                 if (!isCollection && imdbIdDoPost.toLowerCase() !== imdbId.toLowerCase()) {
                     return [];
                 }
@@ -687,32 +641,32 @@ class WordPressScraper {
             $(el).attr(LYRA_MARK, String(counter++));
         });
         const html = $.html();
-        exports.logger.debug(`marcados=${counter} contentLen=${html.length}`);
+        logger.debug(`marcados=${counter} contentLen=${html.length}`);
         const infoBlock = this.extractInfoBlock($, html);
         const globalOriginalTitle = infoBlock.translatedTitle || infoBlock.originalTitle || undefined;
         const year = infoBlock.year;
         const years = infoBlock.years || (infoBlock.year ? [infoBlock.year] : undefined);
-        exports.logger.debug(`info`, {
+        logger.debug(`info`, {
             provider,
             postId,
-            isCollection: (0, TechnicalWords_js_1.isCollectionTitle)(titleRendered, mediaType),
+            isCollection: isCollectionTitle(titleRendered, mediaType),
             originalTitle: globalOriginalTitle || '-',
             year: year ?? '-',
             years: years?.join(',') || '-',
             size: infoBlock.size || '-'
         });
         const secoes = this.findSections($, html);
-        exports.logger.debug(`seções do post ${postId}:`);
+        logger.debug(`seções do post ${postId}:`);
         for (const s of secoes) {
             const tag = s.season != null ? `S${s.season}` : 'range';
-            exports.logger.debug(`   ${s.tipo.padEnd(9)} ${tag.padEnd(6)} [${s.start}..${s.end}] "${truncar(s.textoHeading, 70)}"`);
+            logger.debug(`   ${s.tipo.padEnd(9)} ${tag.padEnd(6)} [${s.start}..${s.end}] "${truncar(s.textoHeading, 70)}"`);
         }
         if (secoes.length === 0)
-            exports.logger.debug(`   (nenhuma)`);
+            logger.debug(`   (nenhuma)`);
         const temDual = secoes.some(s => s.tipo === 'DUAL');
         const temLegendado = secoes.some(s => s.tipo === 'LEGENDADO');
         if (!temDual && temLegendado) {
-            exports.logger.debug(`post apenas legendado descartado`, { postId });
+            logger.debug(`post apenas legendado descartado`, { postId });
             return [];
         }
         const results = await this.processarComSecoes($, html, titleRendered, provider, type, globalOriginalTitle, year, years, mediaType, secoes, postId);
@@ -726,12 +680,12 @@ class WordPressScraper {
         const secoesParaExtract = temDual ? secoes : [];
         const magnets = this.extractDirectMagnets($, html, secoesParaExtract);
         if (!temDual) {
-            exports.logger.debug(`sem seções DUAL, processando todos`, { postId, magnets: magnets.length });
+            logger.debug(`sem seções DUAL, processando todos`, { postId, magnets: magnets.length });
         }
         const sampleSize = Math.min(3, magnets.length);
         for (let i = 0; i < sampleSize; i++) {
             const t = magnets[i].tree;
-            exports.logger.debug(`tree #${i + 1} | proprio="${truncar(t.proprio, 30)}" | img="${t.imgAlt || '-'}" | ` +
+            logger.debug(`tree #${i + 1} | proprio="${truncar(t.proprio, 30)}" | img="${t.imgAlt || '-'}" | ` +
                 `contextoAcima="${truncar(t.contextoAcima, 45)}"`);
         }
         return this.processarMagnets(magnets, $, html, titleRendered, provider, type, globalOriginalTitle, year, years, mediaType);
@@ -763,7 +717,7 @@ class WordPressScraper {
         if (isPostCollection) {
             const ctxOriginal = this.extractOriginalTitleFromContext(parentText);
             const tituloLocal = ctxLocal.tituloIrmaoAnterior;
-            const rangeLocal = tituloLocal ? (0, TechnicalWords_js_1.extrairRangeEpisodios)(tituloLocal) : null;
+            const rangeLocal = tituloLocal ? extrairRangeEpisodios(tituloLocal) : null;
             const localTemTemporada = !!(rangeLocal && rangeLocal.seasonStart > 0);
             if (tituloLocal && localTemTemporada) {
                 originalTitleFinal = tituloLocal;
@@ -820,12 +774,12 @@ class WordPressScraper {
         return { originalTitleFinal, displayTitle, fonteOriginal };
     }
     resolverAnos(originalTitleFinal, fonteOriginal, canonicalName, isPostCollection, year, years) {
-        const anosDoItem = originalTitleFinal ? (0, TechnicalWords_js_1.extrairAno)(originalTitleFinal) : undefined;
-        const anosDoDnFallback = fonteOriginal !== 'dn' && canonicalName ? (0, TechnicalWords_js_1.extrairAno)(canonicalName) : undefined;
+        const anosDoItem = originalTitleFinal ? extrairAno(originalTitleFinal) : undefined;
+        const anosDoDnFallback = fonteOriginal !== 'dn' && canonicalName ? extrairAno(canonicalName) : undefined;
         const anosResolvidos = (anosDoItem && anosDoItem.length > 0) ? anosDoItem :
             (anosDoDnFallback && anosDoDnFallback.length > 0) ? anosDoDnFallback :
                 undefined;
-        const rangeDoItem = originalTitleFinal ? (0, TechnicalWords_js_1.extrairRangeEpisodios)(originalTitleFinal) : null;
+        const rangeDoItem = originalTitleFinal ? extrairRangeEpisodios(originalTitleFinal) : null;
         const itemTemTemporadaExplicita = !!(rangeDoItem && rangeDoItem.seasonStart > 0);
         const anoDoPostEhRuido = isPostCollection && itemTemTemporadaExplicita && !anosResolvidos;
         const yearFinal = anosResolvidos
@@ -842,7 +796,7 @@ class WordPressScraper {
         const secao = m.section;
         const { qualidade: quality, fonte: fonteQualidade } = this.resolverQualidade(tree, canonicalName, linkText, parentText, postTitle, html);
         if (!this.qualityDetector.isValidQuality(quality)) {
-            exports.logger.warn(`qualidade inválida`, { provider, quality, fonte: fonteQualidade });
+            logger.warn(`qualidade inválida`, { provider, quality, fonte: fonteQualidade });
             return null;
         }
         const sizeParent = this.extractSize(parentText);
@@ -851,15 +805,15 @@ class WordPressScraper {
         const language = this.extractLanguage(postTitle) || this.extractLanguage(parentText) || 'Desconhecido';
         const episode = this.extractEpisodeFromText(tree.proprio) ?? this.extractEpisodeFromText(parentText);
         const cleanedHtmlTitle = this.cleanHtmlTitle(parentText, linkText, quality);
-        const isPostCollection = (0, TechnicalWords_js_1.isCollectionTitle)(postTitle, mediaType);
+        const isPostCollection = isCollectionTitle(postTitle, mediaType);
         const { originalTitleFinal, displayTitle, fonteOriginal } = this.determinarTituloOriginal(parentText, postTitle, ctxLocal, secao, canonicalName, globalOriginalTitle, isPostCollection);
         const { yearFinal, yearsFinal } = this.resolverAnos(originalTitleFinal, fonteOriginal, canonicalName, isPostCollection, year, years);
         const canonicalFinal = canonicalName || this.sintetizarCanonicalName(originalTitleFinal || postTitle, yearsFinal, quality);
-        const rangeFinal = originalTitleFinal ? (0, TechnicalWords_js_1.extrairRangeEpisodios)(originalTitleFinal) : null;
+        const rangeFinal = originalTitleFinal ? extrairRangeEpisodios(originalTitleFinal) : null;
         const rangeStr = rangeFinal
             ? `S${rangeFinal.seasonStart}${rangeFinal.seasonEnd !== rangeFinal.seasonStart ? `-S${rangeFinal.seasonEnd}` : ''}${rangeFinal.episodeStart > 0 ? `E${rangeFinal.episodeStart}` : ''}`
             : 'null';
-        exports.logger.debug(`magnet | qual=${quality}(${fonteQualidade}) | ep=${episode ?? '-'} | fonte=${fonteOriginal} | range=${rangeStr} | ctx="${truncar(tree.contextoAcima, 40)}"`);
+        logger.debug(`magnet | qual=${quality}(${fonteQualidade}) | ep=${episode ?? '-'} | fonte=${fonteOriginal} | range=${rangeStr} | ctx="${truncar(tree.contextoAcima, 40)}"`);
         return {
             title: this.cleanTitle(displayTitle),
             htmlTitle: cleanedHtmlTitle || undefined,
@@ -996,8 +950,8 @@ class WordPressScraper {
         const maxAttempts = 2;
         for (let attempt = 0; attempt < maxAttempts; attempt++) {
             try {
-                const res = await axios_1.default.get(protectorUrl, {
-                    ...exports.jsonAxiosConfig,
+                const res = await axios.get(protectorUrl, {
+                    ...jsonAxiosConfig,
                     timeout: 12000,
                     maxRedirects: 5,
                 });
@@ -1014,7 +968,7 @@ class WordPressScraper {
                     await new Promise(resolve => setTimeout(resolve, 500));
                     continue;
                 }
-                exports.logger.warn(`protetor falhou`, { url: truncar(protectorUrl, 50), error: err.message });
+                logger.warn(`protetor falhou`, { url: truncar(protectorUrl, 50), error: err.message });
             }
         }
         return null;
@@ -1036,7 +990,7 @@ class WordPressScraper {
         if (cached)
             return cached;
         try {
-            const dados = await (0, magnetHelper_js_1.analisarMagnet)(magnet);
+            const dados = await analisarMagnet(magnet);
             if (dados) {
                 const entry = { nome: dados.nome, infoHash: dados.infoHash };
                 this.magnetCache.set(magnet, entry, this.MAGNET_CACHE_TTL);
@@ -1044,15 +998,14 @@ class WordPressScraper {
             }
         }
         catch (err) {
-            exports.logger.warn(`magnet análise falhou`, { provider, error: err.message });
+            logger.warn(`magnet análise falhou`, { provider, error: err.message });
         }
         return null;
     }
     extractEpisodeFromText(text) {
         if (!text)
             return undefined;
-        const range = (0, TechnicalWords_js_1.extrairRangeEpisodios)(text);
+        const range = extrairRangeEpisodios(text);
         return range?.episodeStart || undefined;
     }
 }
-exports.WordPressScraper = WordPressScraper;

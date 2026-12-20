@@ -2,7 +2,7 @@
   "name": "brasil-rd-addon",
   "version": "1.7.1",
   "description": "Addon brasileiro para Stremio com suporte completo ao Real-Debrid",
-  "type": "commonjs",
+  "type": "module",
   "main": "dist/server.js",
   "scripts": {
     "build": "node build.js",

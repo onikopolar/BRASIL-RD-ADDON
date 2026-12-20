@@ -1,90 +1,84 @@
-"use strict";
-var __importDefault = (this && this.__importDefault) || function (mod) {
-    return (mod && mod.__esModule) ? mod : { "default": mod };
-};
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.metricsService = exports.MetricsService = void 0;
-const prom_client_1 = __importDefault(require("prom-client"));
-const logger_js_1 = require("../utils/logger.js");
-class MetricsService {
+import client from 'prom-client';
+import { Logger } from '../utils/logger.js';
+export class MetricsService {
     constructor() {
-        this.logger = new logger_js_1.Logger('MetricsService');
-        this.register = new prom_client_1.default.Registry();
+        this.logger = new Logger('MetricsService');
+        this.register = new client.Registry();
         this.isInitialized = false;
-        prom_client_1.default.collectDefaultMetrics({ register: this.register });
+        client.collectDefaultMetrics({ register: this.register });
         this.initializeMetrics();
     }
     initializeMetrics() {
         try {
-            this.httpRequestDuration = new prom_client_1.default.Histogram({
+            this.httpRequestDuration = new client.Histogram({
                 name: 'http_request_duration_seconds',
                 help: 'Duração das requisições HTTP em segundos',
                 labelNames: ['method', 'route', 'status_code'],
                 buckets: [0.1, 0.5, 1, 2, 5, 10]
             });
-            this.httpRequestTotal = new prom_client_1.default.Counter({
+            this.httpRequestTotal = new client.Counter({
                 name: 'http_requests_total',
                 help: 'Total de requisições HTTP',
                 labelNames: ['method', 'route', 'status_code']
             });
-            this.httpRequestErrors = new prom_client_1.default.Counter({
+            this.httpRequestErrors = new client.Counter({
                 name: 'http_request_errors_total',
                 help: 'Total de erros HTTP',
                 labelNames: ['method', 'route', 'error_type']
             });
-            this.cacheHits = new prom_client_1.default.Counter({
+            this.cacheHits = new client.Counter({
                 name: 'cache_hits_total',
                 help: 'Total de hits no cache'
             });
-            this.cacheMisses = new prom_client_1.default.Counter({
+            this.cacheMisses = new client.Counter({
                 name: 'cache_misses_total',
                 help: 'Total de misses no cache'
             });
-            this.cacheSize = new prom_client_1.default.Gauge({
+            this.cacheSize = new client.Gauge({
                 name: 'cache_size',
                 help: 'Tamanho atual do cache'
             });
-            this.queuePending = new prom_client_1.default.Gauge({
+            this.queuePending = new client.Gauge({
                 name: 'queue_pending_tasks',
                 help: 'Tarefas pendentes na fila',
                 labelNames: ['queue_name']
             });
-            this.queueActive = new prom_client_1.default.Gauge({
+            this.queueActive = new client.Gauge({
                 name: 'queue_active_tasks',
                 help: 'Tarefas ativas na fila',
                 labelNames: ['queue_name']
             });
-            this.queueCompleted = new prom_client_1.default.Counter({
+            this.queueCompleted = new client.Counter({
                 name: 'queue_completed_tasks_total',
                 help: 'Total de tarefas completadas',
                 labelNames: ['queue_name']
             });
-            this.streamsReturned = new prom_client_1.default.Counter({
+            this.streamsReturned = new client.Counter({
                 name: 'streams_returned_total',
                 help: 'Total de streams retornados',
                 labelNames: ['type', 'quality']
             });
-            this.streamsByQuality = new prom_client_1.default.Counter({
+            this.streamsByQuality = new client.Counter({
                 name: 'streams_by_quality_total',
                 help: 'Streams por qualidade',
                 labelNames: ['quality']
             });
-            this.streamsByType = new prom_client_1.default.Counter({
+            this.streamsByType = new client.Counter({
                 name: 'streams_by_type_total',
                 help: 'Streams por tipo',
                 labelNames: ['type']
             });
-            this.clientsByBrowser = new prom_client_1.default.Counter({
+            this.clientsByBrowser = new client.Counter({
                 name: 'clients_by_browser_total',
                 help: 'Clientes por navegador',
                 labelNames: ['browser']
             });
-            this.clientsByOS = new prom_client_1.default.Counter({
+            this.clientsByOS = new client.Counter({
                 name: 'clients_by_os_total',
                 help: 'Clientes por sistema operacional',
                 labelNames: ['os']
             });
-            this.clientsByDevice = new prom_client_1.default.Counter({
+            this.clientsByDevice = new client.Counter({
                 name: 'clients_by_device_total',
                 help: 'Clientes por dispositivo',
                 labelNames: ['device']
@@ -198,5 +192,4 @@ class MetricsService {
         return this.isInitialized;
     }
 }
-exports.MetricsService = MetricsService;
-exports.metricsService = new MetricsService();
+export const metricsService = new MetricsService();

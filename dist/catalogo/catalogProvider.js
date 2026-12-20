@@ -1,20 +1,17 @@
-"use strict";
-Object.defineProperty(exports, "__esModule", { value: true });
-exports.CatalogProvider = void 0;
-const qualityDetector_js_1 = require("../lib/qualityDetector.js");
-const streamFormatter_js_1 = require("../stream/streamFormatter.js");
-const magnetHelper_js_1 = require("../magnet/magnetHelper.js");
-const logger_js_1 = require("../utils/logger.js");
-const TorrentScraperService_js_1 = require("../services/scraper/TorrentScraperService.js");
-const ImdbScraperService_js_1 = require("../catalogo/ImdbScraperService.js");
-const titleFilter_js_1 = require("../titulos/titleFilter.js");
-const AutoMagnetService_js_1 = require("../debrid/AutoMagnetService.js");
-const MetricsService_js_1 = require("../catalogo/MetricsService.js");
-const TechnicalWords_js_1 = require("../titulos/TechnicalWords.js");
-const LEGENDADO_REGEX = new RegExp('\\b(' + TechnicalWords_js_1.INDICADORES_INTERNACIONAL_TORRENTS
+import { QualityDetector } from '../lib/qualityDetector.js';
+import { StreamFormatter } from '../stream/streamFormatter.js';
+import { analisarMagnet } from '../magnet/magnetHelper.js';
+import { Logger } from '../utils/logger.js';
+import { TorrentScraperService } from '../services/scraper/TorrentScraperService.js';
+import { ImdbScraperService } from '../catalogo/ImdbScraperService.js';
+import { TitleFilter } from '../titulos/titleFilter.js';
+import { AutoMagnetService } from '../debrid/AutoMagnetService.js';
+import { metricsService } from '../catalogo/MetricsService.js';
+import { INDICADORES_INTERNACIONAL_TORRENTS, extrairRangeEpisodios, temporadaAlvoNoRange, normalizarTexto, isCollectionTitle } from '../titulos/TechnicalWords.js';
+const LEGENDADO_REGEX = new RegExp('\\b(' + INDICADORES_INTERNACIONAL_TORRENTS
     .filter(w => /^leg/i.test(w))
     .join('|') + ')\\b', 'i');
-class CatalogProvider {
+export class CatalogProvider {
     constructor() {
         this.streamCache = new Map();
         this.STREAM_TTL = 6 * 60 * 60 * 1000;
@@ -23,13 +20,13 @@ class CatalogProvider {
         this.inFlightScraping = new Set();
         this.cleanupTimer = null;
         this.CACHE_CLEANUP_INTERVAL = 5 * 60 * 1000;
-        this.logger = new logger_js_1.Logger('CatalogProvider');
-        this.qualityDetector = qualityDetector_js_1.QualityDetector.getInstance();
-        this.streamFormatter = streamFormatter_js_1.StreamFormatter.getInstance();
-        this.torrentScraper = new TorrentScraperService_js_1.TorrentScraperService();
-        this.imdbScraper = ImdbScraperService_js_1.ImdbScraperService.getInstance();
-        this.titleFilter = titleFilter_js_1.TitleFilter.getInstance();
-        this.autoMagnetService = new AutoMagnetService_js_1.AutoMagnetService();
+        this.logger = new Logger('CatalogProvider');
+        this.qualityDetector = QualityDetector.getInstance();
+        this.streamFormatter = StreamFormatter.getInstance();
+        this.torrentScraper = new TorrentScraperService();
+        this.imdbScraper = ImdbScraperService.getInstance();
+        this.titleFilter = TitleFilter.getInstance();
+        this.autoMagnetService = new AutoMagnetService();
         this.startCacheCleanup();
     }
     startCacheCleanup() {
@@ -116,7 +113,7 @@ class CatalogProvider {
             }
         }
         const sorted = this.streamFormatter.sortStreamsByQuality(uniqueStreams);
-        sorted.forEach(s => MetricsService_js_1.metricsService.recordStreamReturned(request.type, this.extractStreamQuality(s)));
+        sorted.forEach(s => metricsService.recordStreamReturned(request.type, this.extractStreamQuality(s)));
         this.logger.info('📋 Catálogo', {
             imdbId: request.imdbId || request.id,
             season,
@@ -182,8 +179,8 @@ class CatalogProvider {
         const hasExactEpisode = finalEpisode !== undefined && valid.some(t => /s\d+e\d+/i.test(t.title) && this.extractEpisodeNumber(t.title) === finalEpisode);
         const hasCompletePack = valid.some(t => /\b(?:temporada completa|season pack|complete pack)\b/i.test(t.title) ||
             (() => {
-                const r = (0, TechnicalWords_js_1.extrairRangeEpisodios)(t.canonicalName || t.title);
-                return r !== null && r.seasonStart > 0 && r.episodeStart === 0 && r.episodeEnd === 0 && (0, TechnicalWords_js_1.temporadaAlvoNoRange)(r, finalSeason);
+                const r = extrairRangeEpisodios(t.canonicalName || t.title);
+                return r !== null && r.seasonStart > 0 && r.episodeStart === 0 && r.episodeEnd === 0 && temporadaAlvoNoRange(r, finalSeason);
             })());
         let episodeToSave = finalEpisode;
         if (!hasExactEpisode && hasCompletePack && finalSeason) {
@@ -214,7 +211,7 @@ class CatalogProvider {
         const needData = torrents.filter(t => !t.infoHash || !t.canonicalName);
         if (needData.length === 0)
             return;
-        const results = await Promise.all(needData.map(t => (0, magnetHelper_js_1.analisarMagnet)(t.magnet).catch(() => null)));
+        const results = await Promise.all(needData.map(t => analisarMagnet(t.magnet).catch(() => null)));
         let atualizados = 0;
         needData.forEach((t, i) => {
             const r = results[i];
@@ -247,11 +244,11 @@ class CatalogProvider {
     mencionaTituloTmdb(texto, imdbTitles) {
         if (!texto || !imdbTitles)
             return false;
-        const palavras = (0, TechnicalWords_js_1.normalizarTexto)(texto).split(' ').filter(p => p.length > 3);
+        const palavras = normalizarTexto(texto).split(' ').filter(p => p.length > 3);
         if (palavras.length === 0)
             return false;
         const palavrasTmdb = new Set(imdbTitles.allTitles
-            .flatMap(t => (0, TechnicalWords_js_1.normalizarTexto)(t).split(' '))
+            .flatMap(t => normalizarTexto(t).split(' '))
             .filter(p => p.length > 3));
         return palavras.some(p => palavrasTmdb.has(p));
     }
@@ -261,12 +258,12 @@ class CatalogProvider {
                 return htmlTitle;
             if (this.mencionaTituloTmdb(canonicalName, imdbTitles))
                 return canonicalName;
-            if (htmlTitle && (0, TechnicalWords_js_1.normalizarTexto)(htmlTitle).length > 0)
+            if (htmlTitle && normalizarTexto(htmlTitle).length > 0)
                 return htmlTitle;
-            if (canonicalName && (0, TechnicalWords_js_1.normalizarTexto)(canonicalName).length > 0)
+            if (canonicalName && normalizarTexto(canonicalName).length > 0)
                 return canonicalName;
         }
-        if (original && (0, TechnicalWords_js_1.normalizarTexto)(original).length > 0)
+        if (original && normalizarTexto(original).length > 0)
             return original;
         return title || '';
     }
@@ -275,7 +272,7 @@ class CatalogProvider {
             return { valid: torrents, invalid: [] };
         const naoLegendado = torrents.filter(t => !(t.language && LEGENDADO_REGEX.test(t.language)));
         const results = await Promise.allSettled(naoLegendado.map(async (t) => {
-            const isCollection = (0, TechnicalWords_js_1.isCollectionTitle)(t.originalTitle || t.title, mediaType);
+            const isCollection = isCollectionTitle(t.originalTitle || t.title, mediaType);
             if (isCollection) {
                 t.canonicalName = t.originalTitle || t.title || t.canonicalName;
             }
@@ -377,10 +374,10 @@ class CatalogProvider {
     getFromCache(key) {
         const cached = this.getFromMap(this.streamCache, key, this.STREAM_TTL);
         if (cached !== null) {
-            MetricsService_js_1.metricsService.recordCacheHit();
+            metricsService.recordCacheHit();
             return cached;
         }
-        MetricsService_js_1.metricsService.recordCacheMiss();
+        metricsService.recordCacheMiss();
         return null;
     }
     saveToCache(key, streams) {
@@ -456,7 +453,7 @@ class CatalogProvider {
         return m ? m[0] : null;
     }
     clearTmdbCache() {
-        ImdbScraperService_js_1.ImdbScraperService.clearGlobalCache();
+        ImdbScraperService.clearGlobalCache();
     }
     getStats() {
         return {
@@ -465,4 +462,3 @@ class CatalogProvider {
         };
     }
 }
-exports.CatalogProvider = CatalogProvider;
