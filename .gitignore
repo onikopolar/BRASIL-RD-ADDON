@@ -19,4 +19,4 @@ localhost.*
 release/
 
 # Config de deploy (dados sensíveis)
-ecosystem.config.js
+ecosystem.config.cjs
