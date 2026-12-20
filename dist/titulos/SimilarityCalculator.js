@@ -50,9 +50,11 @@ export class SimilarityCalculator {
             const escaped = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const re = new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`);
             if (re.test(t)) {
+                this.logger.debug(`preFiltroContem  | frase="${frase}" | candidato="${tituloCandidato.substring(0, 60)}"`);
                 return { match: true, score: 1, fraseVencedora: frase };
             }
         }
+        this.logger.debug(`preFiltroContem | frases=[${frases.slice(0, 3).join(' | ')}] | candidato="${tituloCandidato.substring(0, 60)}"`);
         return { match: false, score: 0 };
     }
     removerNotacaoTemporada(texto) {

@@ -6,8 +6,9 @@ import { StaticResponseService, StaticResponse } from '../stream/StaticResponseS
 import { StreamStatusException } from '../stream/StreamStatusException.js';
 import { EpisodeMatcher } from '../titulos/episodeMatcher.js';
 import { analisarMagnet } from '../magnet/magnetHelper.js';
-import { normalizarTexto, extrairAno } from '../titulos/TechnicalWords.js';
+import { normalizarTexto, extrairAno, extrairRangeEpisodios } from '../titulos/TechnicalWords.js';
 import { QualityDetector } from '../lib/qualityDetector.js';
+import { SimilarityCalculator } from '../titulos/SimilarityCalculator.js';
 
 interface TorboxError {
   error?: string;
@@ -63,6 +64,7 @@ export class TorboxService {
   private staticResponseService: StaticResponseService;
   private readonly episodeMatcher = EpisodeMatcher.getInstance();
   private readonly qualityDetector = QualityDetector.getInstance();
+  private readonly similarity = SimilarityCalculator.getInstance();
 
   private titleCache = new Map<string, string[]>();
 
@@ -217,26 +219,6 @@ export class TorboxService {
     }
   }
 
-  async airlockTorrent(torrentId: string, apiKey: string, enabled: boolean): Promise<void> {
-    const client = this.createHttpClient(apiKey);
-    this.logger.debug('airlockTorrent: início', { torrentId, enabled });
-    try {
-      await this.retryableRequest(
-        () => client.put('/torrents/edittorrent', {
-          torrent_id: parseInt(torrentId),
-          airlocked: enabled
-        }),
-        'airlockTorrent'
-      );
-      this.logger.info(`AirLock ${enabled ? 'ATIVADO' : 'DESATIVADO'}`, { torrentId });
-    } catch (error) {
-      this.logger.warn('Falha ao configurar AirLock', {
-        torrentId,
-        error: (error as Error).message
-      });
-    }
-  }
-
   async getTorrentInfo(torrentId: string, apiKey: string): Promise<TorboxTorrentInfo> {
     this.validateTorrentId(torrentId);
     const client = this.createHttpClient(apiKey);
@@ -277,8 +259,8 @@ export class TorboxService {
     const startTime = Date.now();
     try {
       const response = await client.get<TorboxHashInfoResponse>('/torrents/torrentinfo', {
-        params: { hash, timeout: timeoutSec },
-        timeout: (timeoutSec + 2) * 1000,
+        params: { hash, timeout: timeoutSec, use_cache_lookup: true },
+        timeout: (timeoutSec + 5) * 1000,
       });
       const seeds = Number(response.data?.data?.seeds);
       const durationMs = Date.now() - startTime;
@@ -319,10 +301,6 @@ export class TorboxService {
     }
   }
 
-  async selectFiles(_torrentId: string, _apiKey: string, _fileIds: string = 'all'): Promise<void> {
-    this.logger.debug('selectFiles: método não suportado (noop)');
-  }
-
   async unrestrictLink(_link: string, _apiKey: string): Promise<string> {
     throw new Error('Torbox não suporta unrestrictLink. Use getStreamLinkForTorrent.');
   }
@@ -346,14 +324,9 @@ export class TorboxService {
   ): Promise<string | null> {
 
     this.logger.info('getStreamLinkForTorrent: início', {
-      torrentId,
-      targetSeason,
-      targetEpisode,
-      targetQuality,
+      torrentId, targetSeason, targetEpisode, targetQuality,
       hasCachedInfo: !!cachedInfo,
       targetTitles: targetTitles || 'não informado',
-      episodeTitles: episodeTitles ? episodeTitles.length : 'não informado',
-      seasonEpisodeCounts: seasonEpisodeCounts ? `${Object.keys(seasonEpisodeCounts).length} seasons` : 'AUSENTE'
     });
 
     try {
@@ -369,12 +342,10 @@ export class TorboxService {
 
       const staticResponse = this.staticResponseService.getResponseForTorboxStatus(info.download_state);
       if (staticResponse) {
-        this.logger.debug('getStreamLinkForTorrent: status não ready', { status: info.download_state, staticResponse });
         throw new StreamStatusException(staticResponse, info.download_state, Math.round(info.progress * 100), `Status: ${info.download_state}`);
       }
 
       if (!this.isReadyStatus(info.download_state)) {
-        this.logger.debug('getStreamLinkForTorrent: ainda baixando', { status: info.download_state, progress: info.progress });
         throw new StreamStatusException(StaticResponse.DOWNLOADING, info.download_state, Math.round(info.progress * 100), 'Aguardando download');
       }
 
@@ -384,51 +355,159 @@ export class TorboxService {
       this.logger.debug('getStreamLinkForTorrent: filtro de candidatos', {
         totalFiles: files.length,
         minSize,
-        targetSeason,
-        targetEpisode
+        videoExtensions: this.videoExtensions,
       });
 
-      let candidateFiles = files.filter(f =>
+      const candidateFiles = files.filter(f =>
         this.videoExtensions.some(ext => f.name.toLowerCase().endsWith(ext)) &&
         f.size >= minSize
       );
 
-      this.logger.debug('getStreamLinkForTorrent: após filtro de extensão/tamanho', {
+      this.logger.debug('getStreamLinkForTorrent: candidatos após filtro', {
         candidateCount: candidateFiles.length,
-        candidates: candidateFiles.map(f => f.name)
+        candidates: candidateFiles.map(f => ({ id: f.id, name: f.name, size: f.size })),
       });
 
-      if (targetSeason !== undefined && targetEpisode !== undefined) {
-        const epData = episodeTitles?.find(ep => ep.episodeNumber === targetEpisode);
-        const statusEp = !episodeTitles ? 'AUSENTE' : (episodeTitles.length === 0 ? 'VAZIO' : `${episodeTitles.length} eps`);
-
-        this.logger.info('🎯 Episódio alvo', {
-          alvo: `${targetSeason}x${targetEpisode}`,
-          episodeTitles: statusEp,
-          namePt: epData?.namePt || '-',
-          nameEn: epData?.nameEn || '-',
-          seasonEpisodeCounts: seasonEpisodeCounts ? `${Object.keys(seasonEpisodeCounts).length} seasons` : 'AUSENTE',
-        });
-
-        const episodeFiles = candidateFiles.filter(f =>
-          this.episodeMatcher.arquivoPertenceAoEpisodioComTitulos(
-            f.name, targetSeason, targetEpisode, episodeTitles, seasonEpisodeCounts
-          )
-        );
-
-        this.logger.info('📁 Filtro episódio', {
-          alvo: `${targetSeason}x${targetEpisode}`,
-          antes: candidateFiles.length,
-          depois: episodeFiles.length,
-          match: episodeFiles.map(f => f.name.split(/[\\/]/).pop()).slice(0, 5),
-        });
-
-        if (episodeFiles.length === 0) {
-          this.logger.warn('❌ Nenhum arquivo pro episódio', {
-            alvo: `${targetSeason}x${targetEpisode}`,
-            candidatos: candidateFiles.map(f => f.name.split(/[\\/]/).pop()).slice(0, 10),
+      if (!targetTitles || targetTitles.length === 0) {
+        const hash = info.hash?.toLowerCase();
+        if (hash && this.titleCache.has(hash)) {
+          targetTitles = this.titleCache.get(hash)!;
+          this.logger.debug('getStreamLinkForTorrent: títulos recuperados do titleCache', {
+            hash,
+            targetTitles,
           });
+        }
+      } else {
+        targetTitles = Array.from(new Set(targetTitles));
+        this.logger.debug('getStreamLinkForTorrent: títulos normalizados (dedup)', {
+          targetTitles,
+        });
+      }
+      const targetYears = new Set((targetTitles || []).flatMap(title => extrairAno(title) ?? []));
+      const titlesSemAno = (targetTitles || []).map(title => {
+        const anosDoTitulo = extrairAno(title) ?? [];
+        let tituloLimpo = title;
+        for (const ano of anosDoTitulo) {
+          const anoStr = String(ano);
+          if (tituloLimpo.endsWith(` ${anoStr}`)) {
+            tituloLimpo = tituloLimpo.slice(0, -(anoStr.length + 1));
+          }
+        }
+        return normalizarTexto(tituloLimpo);
+      }).filter(Boolean);
 
+      this.logger.debug('getStreamLinkForTorrent: títulos e anos extraídos', {
+        targetTitlesRaw: targetTitles,
+        titlesSemAno,
+        targetYears: Array.from(targetYears),
+      });
+
+      const targetQ = targetQuality
+        ? this.qualityDetector.extractBestQuality(targetQuality)
+        : undefined;
+
+      this.logger.debug('getStreamLinkForTorrent: qualidade alvo extraída', {
+        targetQualityRaw: targetQuality,
+        targetQ,
+        targetQIsDefined: targetQ !== undefined,
+        qualityCheckWillRun: !!(targetQ && targetQ !== 'HD'),
+      });
+
+      let bestFile: TorboxFile | null = null;
+
+      for (const f of candidateFiles) {
+        this.logger.debug('getStreamLinkForTorrent: avaliando candidato', {
+          fileId: f.id,
+          fileName: f.name,
+          fileSize: f.size,
+        });
+
+        // 1. Título (sem ano na comparação)
+        if (titlesSemAno.length > 0) {
+          const matchTitulo = this.similarity.preFiltroContem(titlesSemAno, f.name);
+          this.logger.debug('getStreamLinkForTorrent: checagem de título', {
+            fileId: f.id,
+            fileName: f.name,
+            titlesSemAno,
+            match: matchTitulo.match,
+          });
+          if (!matchTitulo.match) continue;
+        }
+
+        // 2. Ano (validação reforçada)
+        if (targetYears.size > 0) {
+          const anosDoArquivo = extrairAno(f.name) ?? [];
+          this.logger.debug('getStreamLinkForTorrent: checagem de ano', {
+            fileId: f.id,
+            fileName: f.name,
+            anosDoArquivo,
+            targetYears: Array.from(targetYears),
+            validacaoAplicada: anosDoArquivo.length > 0,
+          });
+          if (anosDoArquivo.length > 0) {
+            const anoBateu = anosDoArquivo.some(ano => targetYears.has(ano));
+            this.logger.debug('getStreamLinkForTorrent: resultado checagem de ano', {
+              fileId: f.id,
+              anoBateu,
+            });
+            if (!anoBateu) continue;
+          }
+        }
+
+        // 3. Qualidade
+        if (targetQ && targetQ !== 'HD') {
+          const fileQ = this.qualityDetector.extractQualityOrNull(f.name);
+          this.logger.debug('getStreamLinkForTorrent: checagem de qualidade', {
+            fileId: f.id,
+            fileName: f.name,
+            targetQ,
+            fileQ,
+            fileQIsNull: fileQ === null,
+            match: fileQ === targetQ,
+          });
+          if (!fileQ || fileQ !== targetQ) continue;
+        }
+
+        // 4. Temporada/episódio
+        if (targetSeason !== undefined) {
+          const range = extrairRangeEpisodios(f.name);
+          this.logger.debug('getStreamLinkForTorrent: checagem de temporada/episódio', {
+            fileId: f.id,
+            fileName: f.name,
+            targetSeason,
+            targetEpisode,
+            range,
+            rangeIsNull: range === null,
+          });
+          if (range) {
+            if (range.seasonStart > 0 && range.seasonStart !== targetSeason) continue;
+            if (targetEpisode !== undefined && range.episodeStart > 0 && (targetEpisode < range.episodeStart || targetEpisode > range.episodeEnd)) continue;
+          }
+        }
+
+        this.logger.debug('getStreamLinkForTorrent: candidato aprovado em todos os filtros', {
+          fileId: f.id,
+          fileName: f.name,
+          fileSize: f.size,
+        });
+
+        if (!bestFile || f.size > bestFile.size) {
+          this.logger.debug('getStreamLinkForTorrent: novo bestFile', {
+            previousBest: bestFile ? { id: bestFile.id, name: bestFile.name, size: bestFile.size } : null,
+            newBest: { id: f.id, name: f.name, size: f.size },
+          });
+          bestFile = f;
+        }
+      }
+
+      this.logger.info('Arquivo escolhido', {
+        name: bestFile?.name,
+        size: bestFile?.size,
+        candidatos: candidateFiles.length,
+      });
+
+      if (!bestFile) {
+        if (targetSeason !== undefined && targetEpisode !== undefined) {
           throw new StreamStatusException(
             StaticResponse.FAILED_UNEXPECTED,
             info.download_state,
@@ -436,119 +515,6 @@ export class TorboxService {
             `Nenhum arquivo do episódio ${targetSeason}x${targetEpisode} encontrado no torrent`
           );
         }
-
-        candidateFiles = episodeFiles;
-      }
-
-      if (!targetTitles || targetTitles.length === 0) {
-        const hash = info.hash?.toLowerCase();
-        if (hash && this.titleCache.has(hash)) {
-          targetTitles = this.titleCache.get(hash)!;
-          this.logger.debug('Títulos recuperados do cache para seleção de arquivo', {
-            hash,
-            titles: targetTitles,
-          });
-        }
-      } else {
-        targetTitles = Array.from(new Set(targetTitles));
-        this.logger.debug('Títulos alvo fornecidos diretamente (únicos)', { targetTitles });
-      }
-
-      let bestFile: TorboxFile | null = null;
-      let bestScore = 0;
-      const scoresLog: any[] = [];
-
-      this.logger.debug(`Selecionando arquivo (candidatos: ${candidateFiles.length}, episódio: ${targetSeason}x${targetEpisode})`);
-
-      for (const f of candidateFiles) {
-        this.logger.debug('── Avaliando candidato ──', { fileName: f.name, size: f.size });
-
-        let score = 0;
-        let titleScore = 0;
-        let qualityScore = 0;
-
-        if (targetTitles && targetTitles.length > 0) {
-          titleScore = this.calculateTitleMatchScore(f.name, targetTitles);
-          this.logger.debug('   titleScore calculado:', { titleScore });
-          if (titleScore === -1) {
-            this.logger.debug('   Ano divergente, descartando arquivo');
-            continue;
-          }
-          score += titleScore * 50_000_000_000;
-          this.logger.debug('   score após titleScore * 50B:', { score });
-        } else {
-          this.logger.debug('   Nenhum título alvo fornecido, titleScore = 0');
-        }
-
-        if (targetQuality) {
-          const fileQuality = this.qualityDetector.extractQualityOrNull(f.name);
-          this.logger.debug('   Qualidade extraída do arquivo:', { fileQuality });
-          if (fileQuality) {
-            const normalizedTarget = this.normalizeQuality(targetQuality);
-            const normalizedFile = this.normalizeQuality(fileQuality);
-            this.logger.debug('   Qualidades normalizadas:', { target: normalizedTarget, file: normalizedFile });
-
-            if (normalizedFile === normalizedTarget) {
-              qualityScore = 100_000_000_000;
-              this.logger.debug('   Qualidade exata, qualityScore = 100B');
-            } else {
-              const qualityRank = ['2160p', '1080p', '720p', '480p'];
-              const targetRank = qualityRank.indexOf(normalizedTarget);
-              const fileRank = qualityRank.indexOf(normalizedFile);
-              this.logger.debug('   Ranks de qualidade:', { targetRank, fileRank });
-              if (targetRank !== -1 && fileRank !== -1) {
-                const diff = Math.abs(targetRank - fileRank);
-                if (fileRank < targetRank) {
-                  qualityScore = 80_000_000_000 - diff * 10_000_000_000;
-                  this.logger.debug('   Qualidade superior à alvo, qualityScore:', { qualityScore });
-                } else {
-                  qualityScore = Math.max(0, 30_000_000_000 - diff * 15_000_000_000);
-                  this.logger.debug('   Qualidade inferior à alvo, qualityScore:', { qualityScore });
-                }
-              }
-            }
-          } else {
-            qualityScore = 5_000_000_000;
-            this.logger.debug('   Qualidade não identificada, qualityScore = 5B');
-          }
-          score += qualityScore;
-          this.logger.debug('   score após qualityScore:', { score });
-        } else {
-          this.logger.debug('   Nenhuma qualidade alvo fornecida');
-        }
-
-        score += f.size;
-        this.logger.debug('   score final (com tamanho):', { finalScore: score, size: f.size });
-
-        scoresLog.push({
-          fileName: f.name,
-          titleScore,
-          qualityScore,
-          size: f.size,
-          totalScore: score
-        });
-
-        if (score > bestScore) {
-          this.logger.debug('   Novo melhor candidato!', { score, previousBest: bestScore });
-          bestScore = score;
-          bestFile = f;
-        }
-      }
-
-      this.logger.info('Resumo da avaliação de candidatos', {
-        scores: scoresLog,
-        bestFile: bestFile?.name,
-        bestScore: bestScore
-      });
-
-      this.logger.debug('Arquivo escolhido detalhado', {
-        name: bestFile?.name,
-        score: bestScore,
-        segments: bestFile?.name.split(/[\\/]/).filter(Boolean),
-      });
-
-      if (!bestFile) {
-        this.logger.error('Nenhum arquivo de vídeo encontrado após avaliação');
         throw new StreamStatusException(StaticResponse.FAILED_RAR, info.download_state, 100, 'Nenhum arquivo de vídeo encontrado');
       }
 
@@ -636,129 +602,6 @@ export class TorboxService {
       this.logger.error('processTorrent: erro geral', { magnetHash: hashLower.substring(0, 16), error: (error as Error).message });
       return { added: false, ready: false, status: 'error' };
     }
-  }
-
-  private calculateTitleMatchScore(fileName: string, targetTitles: string[]): number {
-    this.logger.debug('── calculateTitleMatchScore ──', { fileName, targetTitles });
-
-    const segments = fileName.split(/[\\/]/).filter(s => s.trim().length > 0);
-    const basename = segments.length > 0 ? segments[segments.length - 1] : fileName;
-
-    this.logger.debug('   Segmentos do caminho:', { segments });
-
-    let bestSegment: string | null = null;
-    let bestSegmentScore = -1;
-    let bestSegmentDetails: any = null;
-
-    const tokenize = (texto: string): string[] => {
-      const normalized = normalizarTexto(texto);
-      return normalized
-        .split(' ')
-        .filter(w => w.length > 2 || /^\d+$/.test(w));
-    };
-
-    for (let i = segments.length - 1; i >= 0; i--) {
-      const seg = segments[i];
-      this.logger.debug(`   Avaliando segmento [índice ${i}]: "${seg}"`);
-
-      const segNormalized = normalizarTexto(seg);
-      const segYears = extrairAno(seg) || [];
-      const segTokens = tokenize(seg);
-      this.logger.debug(`      Normalizado: "${segNormalized}", anos: [${segYears.join(', ')}], tokens: [${segTokens.join(', ')}]`);
-
-      for (const title of targetTitles) {
-        const titleNormalized = normalizarTexto(title);
-        const titleYears = extrairAno(title) || [];
-        const titleTokens = tokenize(title);
-
-        this.logger.debug(`      Comparando com título alvo: "${title}" (normalizado: "${titleNormalized}", anos: [${titleYears.join(', ')}], tokens: [${titleTokens.join(', ')}])`);
-
-        let wordScore = 0;
-        const matchedWords: string[] = [];
-        for (const tt of titleTokens) {
-          if (segTokens.includes(tt)) {
-            wordScore++;
-            matchedWords.push(tt);
-          }
-        }
-        this.logger.debug(`         wordScore: ${wordScore} (tokens correspondentes exatos: ${matchedWords.join(', ')})`);
-
-        let yearBonus = 0;
-        if (segYears.length > 0 && titleYears.length > 0) {
-          const hasCommonYear = titleYears.some(ty => segYears.includes(ty));
-          if (!hasCommonYear) {
-            this.logger.debug(`         Anos divergentes (segmento: [${segYears.join(', ')}], título: [${titleYears.join(', ')}]), ignorando segmento`);
-            continue;
-          }
-          yearBonus = 100;
-        }
-
-        const depthBonus = (i === segments.length - 1) ? 1000 : (i + 1) * 10;
-        const total = wordScore * 1000 + depthBonus + yearBonus;
-
-        this.logger.debug(`         depthBonus: ${depthBonus}, yearBonus: ${yearBonus}, score parcial: ${total}`);
-
-        if (total > bestSegmentScore) {
-          bestSegmentScore = total;
-          bestSegment = seg;
-          bestSegmentDetails = {
-            segment: seg,
-            wordScore,
-            depthBonus,
-            yearBonus,
-            total,
-            matchedWords,
-            title,
-            segYears,
-            titleYears,
-          };
-        }
-      }
-    }
-
-    if (!bestSegment) {
-      this.logger.debug('   Nenhum segmento adequado, usando fallback no basename');
-      bestSegment = basename;
-      const fileTokens = tokenize(bestSegment);
-      const fileYears = extrairAno(bestSegment) || [];
-      let maxScore = 0;
-
-      for (const title of targetTitles) {
-        const titleYears = extrairAno(title) || [];
-        if (fileYears.length > 0 && titleYears.length > 0) {
-          const hasCommonYear = titleYears.some(ty => fileYears.includes(ty));
-          if (!hasCommonYear) {
-            this.logger.debug(`      Título "${title}" ignorado por ano divergente no fallback`);
-            continue;
-          }
-        }
-
-        const titleTokens = tokenize(title);
-        let score = 0;
-        for (const tt of titleTokens) {
-          if (fileTokens.includes(tt)) score++;
-        }
-        if (score > maxScore) {
-          maxScore = score;
-          this.logger.debug(`      Título "${title}" obteve score ${score} no fallback`);
-        }
-      }
-
-      this.logger.debug('   TitleMatch fallback (basename)', { fileName, basename, maxScore });
-      return maxScore;
-    }
-
-    this.logger.debug('   TitleMatch path-aware: melhor segmento encontrado', bestSegmentDetails);
-    return bestSegmentScore;
-  }
-
-  private normalizeQuality(quality: string): string {
-    const q = quality.toLowerCase().replace(/\s/g, '');
-    if (q === '4k' || q === 'uhd') return '2160p';
-    if (q === 'fullhd' || q === '1080p') return '1080p';
-    if (q === 'hd' || q === '720p') return '720p';
-    if (q === 'sd' || q === '480p') return '480p';
-    return q;
   }
 
   private isReadyStatus(status: string): boolean {

@@ -4,6 +4,8 @@
     "lib": ["ES2020"],
     "module": "Node16",
     "moduleResolution": "node16",
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
     "outDir": "./dist",
     "rootDir": "./src",
     "strict": true,
@@ -26,7 +28,7 @@
     "src/**/*.ts",
     "src/**/*.tsx",
     "src/**/*.d.ts"
-, "src/services/scraper/bludvScraper.txt antigo"  ],
+  ],
   "exclude": [
     "node_modules",
     "dist",

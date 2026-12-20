@@ -46,7 +46,7 @@ export class StreamHandler {
   private readonly SEEDS_TTL_SUCESSO = 60 * 60 * 1000;
   private readonly SEEDS_TTL_FALHA = 5 * 60 * 1000;
   private readonly SEEDS_BG_CONCURRENCY = 2;
-  private readonly SEEDS_BG_TIMEOUT_SEC = 3;
+  private readonly SEEDS_BG_TIMEOUT_SEC = 10;
   private readonly SEEDS_CACHE_MAX = 5000;
 
   private stats = {

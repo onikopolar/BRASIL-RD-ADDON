@@ -183,7 +183,7 @@ export class searchHDR {
                 if (imdbId !== undefined && imdbFinal === undefined) {
                 }
                 else if (ehColecao) {
-                    logger.debug("ignora IMDB tamém!");
+                    logger.debug("ignora IMDB também!");
                 }
                 else if (imdbId !== undefined && !imdbFinal.includes(imdbId)) {
                     continue;

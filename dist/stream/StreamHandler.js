@@ -19,7 +19,7 @@ export class StreamHandler {
         this.SEEDS_TTL_SUCESSO = 60 * 60 * 1000;
         this.SEEDS_TTL_FALHA = 5 * 60 * 1000;
         this.SEEDS_BG_CONCURRENCY = 2;
-        this.SEEDS_BG_TIMEOUT_SEC = 3;
+        this.SEEDS_BG_TIMEOUT_SEC = 10;
         this.SEEDS_CACHE_MAX = 5000;
         this.stats = {
             totalRequests: 0,

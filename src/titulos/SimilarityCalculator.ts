@@ -111,17 +111,16 @@ export class SimilarityCalculator {
       const escaped = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       const re = new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`);
       if (re.test(t)) {
+        this.logger.debug(`preFiltroContem  | frase="${frase}" | candidato="${tituloCandidato.substring(0, 60)}"`);
         return { match: true, score: 1, fraseVencedora: frase };
       }
     }
 
+    this.logger.debug(`preFiltroContem | frases=[${frases.slice(0, 3).join(' | ')}] | candidato="${tituloCandidato.substring(0, 60)}"`);
     return { match: false, score: 0 };
   }
 
   // Em vez de converter para "temporada N", remove a notação inteira.
-  // Assim "The Walking Dead 7ª Temporada" → "The Walking Dead"
-  // e "Rick.and.Morty.S04.1080p..." → "Rick.and.Morty.1080p..."
-  // O título sozinho casa; a temporada certa é validada no hdrScraper (rangeAtivo).
   private removerNotacaoTemporada(texto: string): string {
     return texto
       .replace(/\bs\d{1,2}e\d{1,3}\b/gi, '')
