@@ -247,7 +247,6 @@ export class WordPressScraper {
         const resultado = this.similarity.preFiltroContem([...frases], post.title);
         const isCollection = isCollectionTitle(post.title, mediaType);
         if (!resultado.match && !isCollection) {
-            logger.debug(`post rejeitado`, { score: resultado.score.toFixed(2), titulo: truncar(post.title, 60) });
             return false;
         }
         if (!resultado.match && isCollection) {

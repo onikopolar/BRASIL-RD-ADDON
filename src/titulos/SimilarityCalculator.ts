@@ -101,11 +101,11 @@ export class SimilarityCalculator {
 
   // Checagem barata: alguma frase de busca aparece como substring no título, com boundary de palavra.
   preFiltroContem(frases: string[], tituloCandidato: string): ResultadoPreFiltro {
-    const t = this.removerNotacaoTemporada(normalizarTexto(tituloCandidato));
+    const t = normalizarTexto(tituloCandidato);          // DN: normaliza só, sem limpar
     if (!t) return { match: false, score: 0 };
 
     for (const frase of frases) {
-      const fn = this.removerNotacaoTemporada(normalizarTexto(frase));
+      const fn = this.removerNotacaoTemporada(normalizarTexto(frase));  // query: normaliza + limpa
       if (!fn) continue;
 
       const escaped = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');

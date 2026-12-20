@@ -1,4 +1,5 @@
 import { Logger } from '../utils/logger.js';
+import { load } from 'cheerio';
 
 // ── Carregamento lazy do parse-torrent (ESM) ──────────────────────────
 
@@ -17,8 +18,7 @@ async function carregarAnalisador() {
 // ── Decode HTML entities via cheerio (tag <span> é válida) ────────────
 
 function decodeHtmlEntities(text: string): string {
-  const cheerio = require('cheerio');
-  return cheerio.load(`<span>${text}</span>`)('span').text();
+  return load(`<span>${text}</span>`)('span').text();
 }
 
 // ── Tipos ─────────────────────────────────────────────────────────────

@@ -40,7 +40,7 @@ export class SimilarityCalculator {
         return extras.length > 0 ? [...base, ...extras] : base;
     }
     preFiltroContem(frases, tituloCandidato) {
-        const t = this.removerNotacaoTemporada(normalizarTexto(tituloCandidato));
+        const t = normalizarTexto(tituloCandidato);
         if (!t)
             return { match: false, score: 0 };
         for (const frase of frases) {

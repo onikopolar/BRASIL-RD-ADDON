@@ -2,6 +2,7 @@ import axios from 'axios';
 import * as cheerio from 'cheerio';
 import https from 'https';
 import tls from 'tls';
+import parseTorrent from 'parse-torrent';
 import { Logger } from '../../utils/logger.js';
 import dns from 'dns';
 import { extrairRangeEpisodios, normalizarTexto, isCollectionTitle, extrairIdioma, extrairTamanhoMagnets } from '../../titulos/TechnicalWords.js';
@@ -155,15 +156,18 @@ export class searchHDR {
                     let tituloPost = baixarHTML.data.substring(tituloPostCortado, tituloPostFinal);
                     tituloOriginalPost = tituloPost;
                 }
-                let ehColecao = tituloOriginalPost !== undefined && isCollectionTitle(tituloOriginalPost, type);
+                let ehColecao = postHtmlFinal !== undefined && isCollectionTitle(postHtmlFinal, type);
+                logger.debug("verificar se tem coleção: ", ehColecao);
                 const anoDaPagina = baixarHTML.data.indexOf('<dt>Lançamento</dt><dd><time datetime="');
                 let acharInicioAno = anoDaPagina >= 0 ? anoDaPagina + 39 : -1;
                 let finalAno = baixarHTML.data.indexOf("-", acharInicioAno);
                 let anoCompleto = baixarHTML.data.substring(acharInicioAno, finalAno);
-                if (targetYear !== undefined && targetYear == anoCompleto !== ehColecao) {
-                    anoCompleto = targetYear;
+                if (ehColecao) {
+                    if (targetYear !== undefined) {
+                        anoCompleto = String(targetYear);
+                    }
                 }
-                else {
+                else if (targetYear !== undefined && Number(anoCompleto) !== targetYear) {
                     continue;
                 }
                 let imdbFinal = undefined;
@@ -177,6 +181,9 @@ export class searchHDR {
                     imdbFinal = imdbCompletoPost;
                 }
                 if (imdbId !== undefined && imdbFinal === undefined) {
+                }
+                else if (ehColecao) {
+                    logger.debug("ignora IMDB tamém!");
                 }
                 else if (imdbId !== undefined && !imdbFinal.includes(imdbId)) {
                     continue;
@@ -241,6 +248,16 @@ export class searchHDR {
                     const chamarDetectorQualidade = QualityDetector.getInstance();
                     let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets);
                     let acharSize = extrairTamanhoMagnets(contextoEntreMagnets);
+                    const limparMagnet = acharMagnet.replace(/&amp;/g, '&');
+                    const puxarDnManget = await parseTorrent(limparMagnet);
+                    logger.debug("Quero saber como acessar: ", puxarDnManget.name);
+                    const puxarONomeDoDn = puxarDnManget.name ?? '';
+                    const verificarDn = similarity.preFiltroContem(searchQueries ?? [], puxarONomeDoDn);
+                    logger.debug("Ver similarity: ", verificarDn);
+                    if (!verificarDn.match) {
+                        posicao = fim;
+                        continue;
+                    }
                     magnetsEContexto.push({
                         magnet: acharMagnet.replace(/&amp;/g, '&'),
                         contexto: contextoEntreMagnets,
@@ -248,6 +265,8 @@ export class searchHDR {
                         quality: qualidadeFinal,
                         episode: episodioCorreto,
                         season: seasonCorreto,
+                        infoHash: puxarDnManget.infoHash,
+                        canonicalName: puxarDnManget.dn,
                         provider: "HDR Torrents",
                         language: acharIdiomaContexto,
                         seeders: 0,

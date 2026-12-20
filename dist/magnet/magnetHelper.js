@@ -1,4 +1,5 @@
 import { Logger } from '../utils/logger.js';
+import { load } from 'cheerio';
 let analisadorTorrent = null;
 const logger = new Logger('MagnetHelper');
 async function carregarAnalisador() {
@@ -9,8 +10,7 @@ async function carregarAnalisador() {
     return analisadorTorrent;
 }
 function decodeHtmlEntities(text) {
-    const cheerio = require('cheerio');
-    return cheerio.load(`<span>${text}</span>`)('span').text();
+    return load(`<span>${text}</span>`)('span').text();
 }
 export async function analisarMagnet(magnet) {
     try {

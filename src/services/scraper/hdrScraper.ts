@@ -243,19 +243,23 @@ export class searchHDR {
         }
         // logger.debug("Quero saber qual Titulo Original: ", tituloOriginalPost);
 
-        let ehColecao = tituloOriginalPost !== undefined && isCollectionTitle(tituloOriginalPost, type)
+        let ehColecao = postHtmlFinal !== undefined && isCollectionTitle(postHtmlFinal, type)
+        logger.debug("verificar se tem coleção: ", ehColecao)
 
         // 2. Localiza o "Lançamento:" no texto
         const anoDaPagina = baixarHTML.data.indexOf('<dt>Lançamento</dt><dd><time datetime="')
-
         let acharInicioAno = anoDaPagina >= 0 ? anoDaPagina + 39 : -1
         let finalAno = baixarHTML.data.indexOf("-", acharInicioAno);
         let anoCompleto = baixarHTML.data.substring(acharInicioAno, finalAno);
         // logger.debug("Qual o ano: ", anoCompleto)
 
-        if (targetYear !== undefined && targetYear == anoCompleto !== ehColecao) {
-          anoCompleto = targetYear
-        } else {
+        if (ehColecao) {
+          // Coleção: ignora ano, aceita. Usa targetYear se disponível
+          if (targetYear !== undefined) {
+            anoCompleto = String(targetYear)
+          }
+        } else if (targetYear !== undefined && Number(anoCompleto) !== targetYear) {
+          // Não é coleção e o ano não bate → pula
           continue
         }
 
@@ -277,6 +281,8 @@ export class searchHDR {
         if (imdbId !== undefined && imdbFinal === undefined) {
           // logger.debug("Post sem IMDb — passando (não dá pra validar)")
 
+        } else if (ehColecao) {
+          logger.debug("ignora IMDB também!");
         } else if (imdbId !== undefined && !imdbFinal.includes(imdbId)) {
           // logger.debug("IMDb diferente — pulando post")
           continue
@@ -367,7 +373,6 @@ export class searchHDR {
             continue
           }
 
-
           const chamarDetectorQualidade = QualityDetector.getInstance()
           let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets)
           // logger.debug("Verificar qualidade Certa: ", qualidadeFinal)
@@ -377,18 +382,18 @@ export class searchHDR {
 
           // logger.debug('Posição do magnet', acharMagnet);
 
-          // const limparMagnet = acharMagnet.replace(/&amp;/g, '&')
-          // const puxarDnManget = await parseTorrent(limparMagnet);
-          // console.log("Quero saber como acessar: ", puxarDnManget.name)
+          const limparMagnet = acharMagnet.replace(/&amp;/g, '&')
+          const puxarDnManget = await parseTorrent(limparMagnet);
+          logger.debug("Quero saber como acessar: ", puxarDnManget.name)
 
-          // const puxarONomeDoDn = puxarDnManget.name
-          // const verificarDn = similarity.preFiltroContem(searchQueries ?? [], puxarONomeDoDn ?? '')
-          // logger.debug("Ver similarity: ", verificarDn);
+          const puxarONomeDoDn = puxarDnManget.name ?? ''
+          const verificarDn = similarity.preFiltroContem(searchQueries ?? [], puxarONomeDoDn)
+          logger.debug("Ver similarity: ", verificarDn);
 
-          // if (!verificarDn.match) {
-          //   posicao = fim
-          //   continue
-          // }
+          if (!verificarDn.match) {
+            posicao = fim
+            continue
+          }
 
           magnetsEContexto.push({
             magnet: acharMagnet.replace(/&amp;/g, '&'),
@@ -397,6 +402,8 @@ export class searchHDR {
             quality: qualidadeFinal,
             episode: episodioCorreto,
             season: seasonCorreto,
+            infoHash: puxarDnManget.infoHash,       
+            canonicalName: puxarDnManget.dn,            
             provider: "HDR Torrents",
             language: acharIdiomaContexto,
             seeders: 0,
@@ -409,7 +416,7 @@ export class searchHDR {
             year: Number(anoCompleto),
             title: tituloOriginalPost,
             htmlTitle: postHtmlFinal,
-          })
+          });
           // salva a posição final onde foi achado o magnet
           posicao = fim
         }
@@ -434,15 +441,15 @@ export class searchHDR {
 // const testarArquivo = new searchHDR();
 
 // (async () => {
-  // logger.debug('--- 1ª chamada ---');
-  // await testarArquivo.search(
-  //   'Serie Que Nao Existe XYZ 99999',
-  //   'movie',
-  //   undefined,
-  //   2015,
-  //   ['The D Train', 'Turma 94 - O Grande Encontro '],
-  //   'tt2690138', undefined, undefined
-  // );
+// logger.debug('--- 1ª chamada ---');
+// await testarArquivo.search(
+//   'Serie Que Nao Existe XYZ 99999',
+//   'movie',
+//   undefined,
+//   2015,
+//   ['The D Train', 'Turma 94 - O Grande Encontro '],
+//   'tt2690138', undefined, undefined
+// );
 
 //   logger.debug('--- 2ª chamada (deve pular por cache negativo) ---');
 //   await testarArquivo.search(
