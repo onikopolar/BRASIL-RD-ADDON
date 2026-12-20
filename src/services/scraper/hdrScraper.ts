@@ -14,10 +14,14 @@ import {
   temporadaAlvoNoRange,
   EpisodeRange,
   TipoConteudo,
+  extrairIdioma,
+  extrairTamanhoMagnets
 } from '../../titulos/TechnicalWords.js';
 import { analisarMagnet } from '../../magnet/magnetHelper.js';
 import { SimilarityCalculator } from '../../titulos/SimilarityCalculator.js';
 import { collectDefaultMetrics } from 'prom-client';
+import { QualityDetector } from '../../lib/qualityDetector.js'
+
 
 const logger = new Logger('HdrScraper');
 const similarity = new SimilarityCalculator();
@@ -200,11 +204,11 @@ export class searchHDR {
 
         //titulo do post  principal
         let postHtmlFinal = undefined
-        let inicioTituloHtml = baixarHTML.data.indexOf('itemprop="headline">');
+        let inicioTituloHtml = baixarHTML.data.indexOf('<h1 class="item-h1" itemprop="headline">');
         if (inicioTituloHtml < 0) {
           inicioTituloHtml = undefined
         } else {
-          let iniciohtmlPost = inicioTituloHtml + 20
+          let iniciohtmlPost = inicioTituloHtml + 45
           let finalTituloHtml = baixarHTML.data.indexOf("<", iniciohtmlPost);
           let tituloHtmlCompleto = baixarHTML.data.substring(iniciohtmlPost, finalTituloHtml);
           postHtmlFinal = tituloHtmlCompleto
@@ -213,12 +217,12 @@ export class searchHDR {
 
         // titulo do post original
         let tituloOriginalPost = undefined
-        let tituloPostInicio = baixarHTML.data.indexOf('Ficha Técnica');
+        let tituloPostInicio = baixarHTML.data.indexOf('Título Original');
         if (tituloPostInicio < 0) {
           tituloPostInicio = undefined
         } else {
-          let tituloPostCortado = tituloPostInicio + 23
-          let tituloPostFinal = baixarHTML.data.indexOf('</section>', tituloPostCortado);
+          let tituloPostCortado = tituloPostInicio + 24
+          let tituloPostFinal = baixarHTML.data.indexOf('</dd>', tituloPostCortado);
           let tituloPost = baixarHTML.data.substring(tituloPostCortado, tituloPostFinal);
           tituloOriginalPost = tituloPost
         }
@@ -226,35 +230,21 @@ export class searchHDR {
 
         let ehColecao = tituloOriginalPost !== undefined && isCollectionTitle(tituloOriginalPost, type)
 
-
-        // verificar o ano do post
-        // 1. Pega o texto achatado da página
-        const textoPagina = cheerio.load(baixarHTML.data)('body').text();
-
         // 2. Localiza o "Lançamento:" no texto
-        let anoPostOriginal: number | undefined
-        let acharInicioAno: number | undefined = textoPagina.indexOf("Lançamento:");
-        if (acharInicioAno < 0) {
-          acharInicioAno = undefined
+        const anoDaPagina = baixarHTML.data.indexOf('<dt>Lançamento</dt><dd><time datetime="')
+
+        let acharInicioAno = anoDaPagina >= 0 ? anoDaPagina + 39 : -1
+        let finalAno = baixarHTML.data.indexOf("-", acharInicioAno);
+        let anoCompleto = baixarHTML.data.substring(acharInicioAno, finalAno);
+        console.log("Qual o ano: ", anoCompleto)
+
+        if (targetYear !== undefined && targetYear == anoCompleto !== ehColecao) {
+          anoCompleto = targetYear
         } else {
-          let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
-          let anos = extrairAno(anoDoPost)
-          if (anos !== undefined) {
-            let anoMinimo = Math.min(...anos);
-            let anoMaximo = Math.max(...anos);
-
-            if (targetYear !== undefined && targetYear <= anoMaximo && targetYear >= anoMinimo) {
-              anoPostOriginal = targetYear
-
-            } else {
-              continue
-            }
-          } else {
-            continue
-          }
+          continue
         }
-        console.log("Ver ano post: ", anoPostOriginal)
 
+        console.log("Ver ano post: ", anoCompleto)
 
         // verificar o imdb corretamente
         let imdbFinal = undefined
@@ -263,39 +253,14 @@ export class searchHDR {
         if (seTiverValidarImdb < 0) {
           seTiverValidarImdb = undefined
         } else {
-
           let verificarFinalImdb = baixarHTML.data.indexOf('"', seTiverValidarImdb);
           let imdbCompletoPost = baixarHTML.data.substring(seTiverValidarImdb, verificarFinalImdb);
           imdbFinal = imdbCompletoPost
+          console.log("quero saber qual o imdb final: ", imdbCompletoPost)
         }
-
-        if (ehColecao || imdbFinal === undefined || imdbFinal.includes(imdbId)) {
-        } else {
-          continue
-        }
-        console.log(imdbFinal)
 
         // a gente guarda a posição do magnet
         console.log('Vai Procurar magnets')
-        // sempre é true enquanto o break ainda não rolou!!!
-
-        // Acha TODAS as sessões legendadas do post (pode ter mais de uma!)
-        let acharLegendas = baixarHTML.data.matchAll(/<div class="bp-dl-cab"[^<]*?LEGENDAD./g);
-        let arrayLegendas = acharLegendas.next().value
-        console.log(`tem legenda? ${arrayLegendas ? 'sim' : 'não'}`)
-
-        // guarda todos os ranges de legenda, cada um com inicio e fim
-        let rangesLegendas: { inicio: number, fim: number }[] = []
-
-        while (arrayLegendas !== undefined) {
-          let inicioLegenda = arrayLegendas.index
-          let fimLegenda = baixarHTML.data.indexOf('<div class="bp-dl-grupo"', inicioLegenda)
-          if (fimLegenda < 0) {
-            fimLegenda = baixarHTML.data.length
-          }
-          rangesLegendas.push({ inicio: inicioLegenda, fim: fimLegenda })
-          arrayLegendas = acharLegendas.next().value
-        }
 
         // aqui ele precisa atualizar episodio.
         let episodioCorreto: number | undefined
@@ -303,11 +268,8 @@ export class searchHDR {
 
         while (true) {
           // "posicao" vai vir com a informação atualizada dizendo a ultima posição salva do magnet, fazendo o loop continuar pegando o proximo magnet
-          let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv3.', posicao);
           let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
 
-          // Guardar pro contexto de episodio.
-          if (inicioProtetor === -1 && inicio === -1) break
 
           // ou seja, ele começa de magnet.... e vai até achar a primeira o " da string que o guarda
           let fim = baixarHTML.data.indexOf('"', inicio);
@@ -315,27 +277,17 @@ export class searchHDR {
           let acharMagnet = baixarHTML.data.substring(inicio, fim);
 
           //Tudo aqui é para achar contexto de episodio.
-          let acharContextoEpisodio = baixarHTML.data.substring(posicao, inicioProtetor !== -1 ? inicioProtetor : inicio)
+          let acharContextoEpisodio = baixarHTML.data.substring(posicao, inicio)
 
           if (posicao === 0) {
 
-            let valorContextoMaior = Math.max(posicao, inicioProtetor !== -1 ? inicioProtetor : inicio) // ele pega o maior valor, no caso a  posição do primeiro magnet
+            let valorContextoMaior = Math.max(posicao, inicio) // ele pega o maior valor, no caso a  posição do primeiro magnet
 
             let contextoDiminuido = Math.max(0, valorContextoMaior - 200)
-            acharContextoEpisodio = baixarHTML.data.substring(contextoDiminuido, inicioProtetor !== -1 ? inicioProtetor : inicio)
+            acharContextoEpisodio = baixarHTML.data.substring(contextoDiminuido, inicio)
           }
 
           console.log('contexto episodio:', acharContextoEpisodio)
-
-          // aqui ele vê se o magnet atual cai dentro de QUALQUER range de legenda
-          let rangeLegendaAtual = rangesLegendas.find(function (valorRange) {
-            return (inicio >= valorRange.inicio && inicio < valorRange.fim) || (inicioProtetor >= valorRange.inicio && inicioProtetor < valorRange.fim)
-          })
-
-          if (rangeLegendaAtual !== undefined) {
-            posicao = rangeLegendaAtual.fim;
-            continue
-          }
 
           let verificarEpisodioCerto = extrairRangeEpisodios(acharContextoEpisodio)
 
@@ -354,7 +306,7 @@ export class searchHDR {
 
             // se não for o episodio certo, atualiza a posição, parte pro proximo.
           } else if (rangeAtivo !== undefined && targetEpisodio != undefined && (targetEpisodio < rangeAtivo.episodeStart || targetEpisodio > rangeAtivo.episodeEnd)) {
-            posicao = inicioProtetor !== -1 ? inicioProtetor + 14 : fim
+            posicao =  fim
             continue
           } else {
             episodioCorreto = targetEpisodio
@@ -382,51 +334,51 @@ export class searchHDR {
 
           const contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio); // aqui ele tá pegando a posição final do ultimo torrent até o inicio do proximo e anotando contexto.
 
-          // let acharIdiomaContexto = extrairIdioma(contextoEntreMagnets);
-          // console.log("Ver se idioma tá correto: ", acharIdiomaContexto)
+          let acharIdiomaContexto = extrairIdioma(contextoEntreMagnets);
+          console.log("Ver se idioma tá correto: ", acharIdiomaContexto)
 
-          // if (acharIdiomaContexto === "desconhecido") {
-          //   const idiomaDoPost = extrairIdioma(postHtmlFinal ?? '')
-          //   acharIdiomaContexto = idiomaDoPost
-          // }
+          if (acharIdiomaContexto === "desconhecido") {
+            const idiomaDoPost = extrairIdioma(postHtmlFinal ?? '')
+            acharIdiomaContexto = idiomaDoPost
+          }
 
-          // const chamarDetectorQualidade = QualityDetector.getInstance()
-          // let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets)
-          // console.log("Verificar qualidade Certa: ", qualidadeFinal)
+          const chamarDetectorQualidade = QualityDetector.getInstance()
+          let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets)
+          console.log("Verificar qualidade Certa: ", qualidadeFinal)
 
 
-          // let acharSize = extrairTamanhoMagnets(contextoEntreMagnets);
-          // console.log("Ver o tamanhho que ele extraiu: ", acharSize)
+          let acharSize = extrairTamanhoMagnets(contextoEntreMagnets);
+          console.log("Ver o tamanhho que ele extraiu: ", acharSize)
 
           console.log('Posição do magnet', acharMagnet);
 
           // salva o magnet no array
-          //salva tambem todo o contexto
-          // magnetsEContexto.push({
-          //   magnet: acharMagnet.replace(/&amp;/g, '&'),
-          //   contexto: contextoEntreMagnets,
-          //   size: acharSize ?? 'N/A',
-          //   quality: qualidadeFinal,
-          //   episode: episodioCorreto,
-          //   provider: "Bludv",
-          //   language: acharIdiomaContexto,
-          //   seeders: 0,
-          //   leechers: 0,
-          //   confidence: 0.7,
-          //   relevanceScore: 0,
-          //   sizeInBytes: 0,
-          //   type: type,
-          //   lastUpdated: new Date(),
-          //   year: anoPostOriginal,
-          //   title: tituloOriginalPost,
-          //   htmlTitle: postHtmlFinal,
-          // })
-          //salva a posição final onde foi achado o magnet
+          // salva tambem todo o contexto
+          magnetsEContexto.push({
+            magnet: acharMagnet.replace(/&amp;/g, '&'),
+            contexto: contextoEntreMagnets,
+            size: acharSize ?? 'N/A',
+            quality: qualidadeFinal,
+            episode: episodioCorreto,
+            provider: "HDR Torrents",
+            language: acharIdiomaContexto,
+            seeders: 0,
+            leechers: 0,
+            confidence: 0.7,
+            relevanceScore: 0,
+            sizeInBytes: 0,
+            type: type,
+            lastUpdated: new Date(),
+            year: Number(anoCompleto),
+            title: tituloOriginalPost,
+            htmlTitle: postHtmlFinal,
+          })
+          // salva a posição final onde foi achado o magnet
           posicao = fim
 
         }
 
-        // console.log("magnetsirados: ", magnetsEContexto)
+        console.log("magnetsirados: ", magnetsEContexto)
 
       }
 
