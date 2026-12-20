@@ -103,16 +103,16 @@ export class searchHDR {
         // AQUI O BICHO VAI PEGAR
         let urlBaseBludv = "https://hdrtorrents.net/index.php?busca="  // url de pesquisa do hdr
         const queryOriginal = queryPrimaria
-        console.log("Que tem nas querys? ", queryOriginal)
+        logger.debug("Que tem nas querys? ", queryOriginal)
 
         let deixarTudoMinusculo = queryOriginal.toLowerCase()
         let arrayDasQuerys: string[] = deixarTudoMinusculo.split(" ")
         let urlCompleta = urlBaseBludv + encodeURIComponent(queryOriginal)  // EncodeURIComponent basicamente transforma o texto numa url legal, botando %20 nos espaços etc
-        console.log(urlCompleta)
+        logger.debug(urlCompleta)
 
         const baixarUrlDaPagina = await axios.get(urlCompleta);
         let verHtmlPagina = await baixarUrlDaPagina.data
-        // console.log(verHtmlPagina)
+        // logger.debug(verHtmlPagina)
         let $ = cheerio.load(baixarUrlDaPagina.data);
 
         let achouAlgoNestaQuery = false
@@ -125,7 +125,7 @@ export class searchHDR {
           let inicioLink = posLink >= 0 ? posLink + 6 : -1;
           let fimLink = inicioLink >= 0 ? htmlDoCard!.indexOf('"', inicioLink) : -1;
           let link = htmlDoCard && inicioLink >= 0 && fimLink >= 0 ? htmlDoCard.substring(inicioLink, fimLink) : undefined;
-          // console.log("Ver o link: ", link)
+          // logger.debug("Ver o link: ", link)
 
           const postTitulo = htmlDoCard ? htmlDoCard?.indexOf('itemprop="headline">') : -1
           let inicioTitulo = postTitulo >= 0 ? postTitulo + 20 : -1;
@@ -133,7 +133,7 @@ export class searchHDR {
           let tituloDoPost = htmlDoCard && inicioTitulo >= 0 && fimTitulo >= 0
             ? htmlDoCard.substring(inicioTitulo, fimTitulo)
             : undefined;
-          // console.log("Ver o titulo: ", tituloDoPost)
+          // logger.debug("Ver o titulo: ", tituloDoPost)
 
           const postAno = htmlDoCard ? htmlDoCard?.indexOf('media-card-year">(') : -1;
           let inicioAno = postAno >= 0 ? postAno + 18 : -1
@@ -141,7 +141,7 @@ export class searchHDR {
           let anoFinal = htmlDoCard && inicioAno >= 0 && fimDoANo >= 0
             ? htmlDoCard.substring(inicioAno, fimDoANo)
             : undefined;
-          // console.log("Verficar Ano: ", anoFinal)
+          // logger.debug("Verficar Ano: ", anoFinal)
 
           const normalizarTitulo = normalizarTexto(tituloDoPost ?? '')
           const anoOficial = Number(anoFinal)
@@ -149,12 +149,12 @@ export class searchHDR {
           let verificarColeção = isCollectionTitle(normalizarTitulo, type)
 
           const resultadoSimilarity = similarity.preFiltroContem(searchQueries ?? [], tituloDoPost ?? '');
-          // console.log("Ver similarity: ", resultadoSimilarity);
+          // logger.debug("Ver similarity: ", resultadoSimilarity);
 
           if (verificarColeção === true && link !== undefined && resultadoSimilarity.match) {
             achouAlgoNestaQuery = true
             if (!linksDosPosts.includes(link)) linksDosPosts.push(link)
-            console.log("achou coleção!!")
+            logger.debug("achou coleção!!")
             return
           }
 
@@ -172,7 +172,7 @@ export class searchHDR {
           }
 
         });
-        console.log("linkposts: ", linksDosPosts)
+        logger.debug("linkposts: ", linksDosPosts)
 
         if (achouAlgoNestaQuery === false) {
           querysParadas.set(queryPrimaria, Date.now() + tempoDefinidoMS)
@@ -181,26 +181,25 @@ export class searchHDR {
 
       }
 
-      console.log("HDR ENTROU NO POST!");
+      logger.debug("HDR ENTROU NO POST!");
       for (let links of linksDosPosts) {
 
         let pegarAxios = await axios.get(links, { httpsAgent: dnsAgent }) //passamos a variavel do loop ali em cima, viu? legal né
-        //console.log("resultado: ", pegarAxios)  //só para verificar se o status está 200
+        //logger.debug("resultado: ", pegarAxios)  //só para verificar se o status está 200
 
         // também para pegar o data: Em axios, um array de objeto fica no data:
         const analisarOAxios = await pegarAxios.data
-        // console.log('Posts', analisarOAxios)
+        // logger.debug('Posts', analisarOAxios)
 
         //  analisarAxios tá com o array completo de posts, ok, vamos acessar o primeiro post e baixar ele pelo link.
         // const postAtual = analisarOAxios.link
         let baixarHTML = await axios.get(links, { httpsAgent: dnsAgent });
-        //console.log(cheerio.load(baixarHTML.data)('body').text())
+        //logger.debug(cheerio.load(baixarHTML.data)('body').text())
         //vamos achar a posiçõa do magnet no post. uma util para poder usar varias vezes.
 
-        // vamos achar a posição desse magnet e seu string "" que guarda ele dentro
-        let posicao = 0
 
-        console.log('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
+
+        logger.debug('Antes precisa verificar imdb, ano e titulo, se tudo passar! então ele vai para o magnet');
 
         //titulo do post  principal
         let postHtmlFinal = undefined
@@ -213,7 +212,7 @@ export class searchHDR {
           let tituloHtmlCompleto = baixarHTML.data.substring(iniciohtmlPost, finalTituloHtml);
           postHtmlFinal = tituloHtmlCompleto
         }
-        console.log("QUero saber qual o titulo html que pegou: ", postHtmlFinal)
+        logger.debug("QUero saber qual o titulo html que pegou: ", postHtmlFinal)
 
         // titulo do post original
         let tituloOriginalPost = undefined
@@ -226,7 +225,7 @@ export class searchHDR {
           let tituloPost = baixarHTML.data.substring(tituloPostCortado, tituloPostFinal);
           tituloOriginalPost = tituloPost
         }
-        console.log("Quero saber qual Titulo Original: ", tituloOriginalPost);
+        logger.debug("Quero saber qual Titulo Original: ", tituloOriginalPost);
 
         let ehColecao = tituloOriginalPost !== undefined && isCollectionTitle(tituloOriginalPost, type)
 
@@ -236,7 +235,7 @@ export class searchHDR {
         let acharInicioAno = anoDaPagina >= 0 ? anoDaPagina + 39 : -1
         let finalAno = baixarHTML.data.indexOf("-", acharInicioAno);
         let anoCompleto = baixarHTML.data.substring(acharInicioAno, finalAno);
-        console.log("Qual o ano: ", anoCompleto)
+        logger.debug("Qual o ano: ", anoCompleto)
 
         if (targetYear !== undefined && targetYear == anoCompleto !== ehColecao) {
           anoCompleto = targetYear
@@ -244,7 +243,7 @@ export class searchHDR {
           continue
         }
 
-        console.log("Ver ano post: ", anoCompleto)
+        logger.debug("Ver ano post: ", anoCompleto)
 
         // verificar o imdb corretamente
         let imdbFinal = undefined
@@ -256,38 +255,51 @@ export class searchHDR {
           let verificarFinalImdb = baixarHTML.data.indexOf('"', seTiverValidarImdb);
           let imdbCompletoPost = baixarHTML.data.substring(seTiverValidarImdb, verificarFinalImdb);
           imdbFinal = imdbCompletoPost
-          console.log("quero saber qual o imdb final: ", imdbCompletoPost)
+          logger.debug("quero saber qual o imdb final: ", imdbCompletoPost)
         }
 
+        if (imdbId !== undefined && imdbFinal === undefined) {
+          logger.debug("Post sem IMDb — passando (não dá pra validar)")
+
+        } else if (imdbId !== undefined && !imdbFinal.includes(imdbId)) {
+          logger.debug("IMDb diferente — pulando post")
+          continue
+        }
+
+        logger.debug("IMDB ok — vai procurar magnets")
+
         // a gente guarda a posição do magnet
-        console.log('Vai Procurar magnets')
+        logger.debug('Vai Procurar magnets')
+
+        // vamos achar a posição desse magnet e seu string "" que guarda ele dentro
 
         // aqui ele precisa atualizar episodio.
         let episodioCorreto: number | undefined
         let episodioSalvoAtual: EpisodeRange | undefined
+        let posicao = 0
 
         while (true) {
           // "posicao" vai vir com a informação atualizada dizendo a ultima posição salva do magnet, fazendo o loop continuar pegando o proximo magnet
           let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
-
+          if (inicio < 0) break
 
           // ou seja, ele começa de magnet.... e vai até achar a primeira o " da string que o guarda
           let fim = baixarHTML.data.indexOf('"', inicio);
 
           let acharMagnet = baixarHTML.data.substring(inicio, fim);
 
-          //Tudo aqui é para achar contexto de episodio.
-          let acharContextoEpisodio = baixarHTML.data.substring(posicao, inicio)
+          // Achar onde começa o próximo magnet. Se não tiver, o contexto vai até o fim do html
+          let proximoInicio = baixarHTML.data.indexOf('</a>', fim);
 
-          if (posicao === 0) {
+          // O site põe o magnet primeiro e o contexto depois.
+          // Então o contexto deste magnet é: do fim deste magnet até o início do próximo
+          let acharContextoEpisodio = proximoInicio < 0
+            ? baixarHTML.data.substring(fim)
+            : baixarHTML.data.substring(fim, proximoInicio);
 
-            let valorContextoMaior = Math.max(posicao, inicio) // ele pega o maior valor, no caso a  posição do primeiro magnet
+          logger.debug('contexto episodio:', acharContextoEpisodio)
 
-            let contextoDiminuido = Math.max(0, valorContextoMaior - 200)
-            acharContextoEpisodio = baixarHTML.data.substring(contextoDiminuido, inicio)
-          }
-
-          console.log('contexto episodio:', acharContextoEpisodio)
+          //vamos verificar o idioma
 
           let verificarEpisodioCerto = extrairRangeEpisodios(acharContextoEpisodio)
 
@@ -296,7 +308,7 @@ export class searchHDR {
           }
 
           const rangeAtivo = verificarEpisodioCerto ?? episodioSalvoAtual
-          // console.log("Ver oque o range eps tá salvando: ", rangeAtivo);
+          // logger.debug("Ver oque o range eps tá salvando: ", rangeAtivo);
 
           if (rangeAtivo === undefined) {
             episodioCorreto = undefined
@@ -306,54 +318,40 @@ export class searchHDR {
 
             // se não for o episodio certo, atualiza a posição, parte pro proximo.
           } else if (rangeAtivo !== undefined && targetEpisodio != undefined && (targetEpisodio < rangeAtivo.episodeStart || targetEpisodio > rangeAtivo.episodeEnd)) {
-            posicao =  fim
+            posicao = fim
             continue
           } else {
             episodioCorreto = targetEpisodio
           }
 
-
-          // depois usamos a posição do magent no segundo parametro, para poder buscar a string "
-
-
-          if (posicao === 0) {    // Esse if é para pegar um contexto menor do primeiro magnet no array.
-
-            let maiorValor = Math.max(posicao, inicio) // ele pega o maior valor, no caso a  posição do primeiro magnet
-
-            let contextoDiminuido = maiorValor - 200   // faz uma subtração e guarda o valor subtraido na variavel.
-
-            if (contextoDiminuido < 0) {   // se em algum momento o valor for, ex: -200, ele transforma em 0
-              posicao = 0
-            } else {
-              posicao = contextoDiminuido // se não, posição herda o valor subtraido, pegando um contexto mais tranquilo
-            }
-          }
-
-          if (inicio < 0) break
-
-
-          const contextoEntreMagnets = baixarHTML.data.substring(posicao, inicio); // aqui ele tá pegando a posição final do ultimo torrent até o inicio do proximo e anotando contexto.
+          // Agora é a mesma coisa: o contexto entre magnets é o contexto deste magnet
+          const contextoEntreMagnets = acharContextoEpisodio;
+          logger.debug('Verificar o contexto: ', contextoEntreMagnets)
 
           let acharIdiomaContexto = extrairIdioma(contextoEntreMagnets);
-          console.log("Ver se idioma tá correto: ", acharIdiomaContexto)
+          logger.debug("Ver se idioma tá correto: ", acharIdiomaContexto)
 
           if (acharIdiomaContexto === "desconhecido") {
             const idiomaDoPost = extrairIdioma(postHtmlFinal ?? '')
             acharIdiomaContexto = idiomaDoPost
           }
 
+          if (acharIdiomaContexto === "Legendado") {
+            posicao = fim
+            logger.debug("Ver só se vai pular o magnet errado: ", acharContextoEpisodio)
+            continue
+          }
+
+
           const chamarDetectorQualidade = QualityDetector.getInstance()
           let qualidadeFinal = chamarDetectorQualidade.extractQuality(contextoEntreMagnets)
-          console.log("Verificar qualidade Certa: ", qualidadeFinal)
-
+          logger.debug("Verificar qualidade Certa: ", qualidadeFinal)
 
           let acharSize = extrairTamanhoMagnets(contextoEntreMagnets);
-          console.log("Ver o tamanhho que ele extraiu: ", acharSize)
+          logger.debug("Ver o tamanhho que ele extraiu: ", acharSize)
 
-          console.log('Posição do magnet', acharMagnet);
+          logger.debug('Posição do magnet', acharMagnet);
 
-          // salva o magnet no array
-          // salva tambem todo o contexto
           magnetsEContexto.push({
             magnet: acharMagnet.replace(/&amp;/g, '&'),
             contexto: contextoEntreMagnets,
@@ -375,19 +373,16 @@ export class searchHDR {
           })
           // salva a posição final onde foi achado o magnet
           posicao = fim
-
         }
 
-        console.log("magnetsirados: ", magnetsEContexto)
+        logger.debug("magnetsirados: ", magnetsEContexto)
 
       }
 
       // return magnetsEContexto
 
-
-
-
-    } catch {
+    } catch (erro) {
+      logger.debug("ERRO: ", erro)
 
     } finally {
 
@@ -396,26 +391,25 @@ export class searchHDR {
   }
 }
 
-const testarArquivo = new searchHDR();
+// const testarArquivo = new searchHDR();
 
-(async () => {
-  console.log('--- 1ª chamada ---');
-  await testarArquivo.search(
-    'Serie Que Nao Existe XYZ 99999',
-    'movie',
-    undefined,
-    2015,
-    ['The D Train', 'Turma 94 - O Grande Encontro '],
-    'tt2690138', undefined, undefined
-  );
+// (async () => {
+//   // logger.debug('--- 1ª chamada ---');
+//   // await testarArquivo.search(
+//   //   'Serie Que Nao Existe XYZ 99999',
+//   //   'movie',
+//   //   undefined,
+//   //   2015,
+//   //   ['The D Train', 'Turma 94 - O Grande Encontro '],
+//   //   'tt2690138', undefined, undefined
+//   // );
 
-  // console.log('--- 2ª chamada (deve pular por cache negativo) ---');
-  // await testarArquivo.search(
-  //   'Serie Que Nao Existe XYZ 99999',
-  //   'movie',
-  //   0,
-  //   2011,
-  //   ['Serie Que Nao Existe XYZ 99999'],
-  //   'tt0000000', undefined, 5
-  // );
-})();
+//   // logger.debug('--- 2ª chamada (deve pular por cache negativo) ---');
+//   // await testarArquivo.search(
+//   //   'Rick e Morty',
+//   //   'series', 4,
+//   //   2020,
+//   //   ['Rick e Morty 4ª Temporada', 'Rick and Morty 4ª Temporada '],
+//   //   'tt2861424', undefined, undefined
+//   // );
+// })();

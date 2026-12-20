@@ -350,18 +350,19 @@ export function extrairIdioma(idioma: string) {
 
   let textoNormalizado = normalizarTexto(idioma)
 
-  const pegarFormatos = ["Dual Áudio", "Nacional", 'Legendado', "Dublado",]
+  const pegarFormatos = [
+    { nome: "Dual Áudio", regex: /\bdual[\s-]?[aá]udio\b/ },
+    { nome: "Nacional", regex: /\bnacionais?\b/ },
+    { nome: "Legendado", regex: /\blegendad[ao]s?\b/ },
+    { nome: "Dublado", regex: /\bdublad[ao]s?\b/ },
+  ]
 
-  let acharFormato = pegarFormatos.find(function (contem) {
-    let normalizarArray = normalizarTexto(contem)
-    return textoNormalizado.includes(normalizarArray)
-
+  let acharFormato = pegarFormatos.find(function (formato) {
+    return formato.regex.test(textoNormalizado)
   })
 
-  return acharFormato ?? 'desconhecido'
+  return acharFormato ? acharFormato.nome : 'desconhecido'
 }
-
-
 // Extrai o número de "parte" de um título (Part 1, Parte II, Capítulo 3, Vol. 2...).
 // Devolve null quando o título não declara parte.
 export function extrairNumeroParte(titulo: string): number | null {
@@ -554,7 +555,7 @@ export function extrairRangeEpisodios(title: string): EpisodeRange | null {
   }
 
   // Padrão 4c: Nº e Mº episódio
-const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
+  const ptRangeComOrdinal = t.match(/(\d{1,3})\s*º\s*(?:ao?|a|ate|à|aos|e)\s*(\d{1,3})\s*º\s*epis[oó]dio/i);
   if (ptRangeComOrdinal) {
     return {
       seasonStart: 0,
