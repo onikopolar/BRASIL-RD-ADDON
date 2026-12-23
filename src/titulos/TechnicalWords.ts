@@ -56,9 +56,8 @@ export const INTERNATIONAL_TRACKERS = [
 
 export const BRAZILIAN_RELEASE_GROUPS = [
   'bludv', 'blu-dv', 'mkvplus', 'mkv+', 'comando', 'comando1', 'cmdtv', 'cmdb',
-  'dhg', 'divulgahd', 'legiahd', 'baixar', 'download', 'brasil',
-  'seriesbr', 'filmesbr', 'bluraybr', 'hdbr',
-  'webdlbr', 'torrentbr', 'starck', 'starckfilmes',
+  'dhg', 'divulgahd', 'legiahd', 'baixar',
+  'download', 'brasil', 'seriesbr', 'filmesbr', 'bluraybr', 'hdbr', 'webdlbr', 'torrentbr', 'starck', 'starckfilmes',
   'lapumia', 'comoeubaixo', 'bludv', 'BLUDV', 'WWW.BLUDV.COM',
   'luanharper', 'SiGLA', 'SF', 'WEB-DL', 'web-dl', 'AZTORRENTS',
   'trilogia', 'colecao', 'coleção', 'quadrilogy', 'quadrilogia', 'coletanea',
@@ -100,6 +99,8 @@ export function normalizarTexto(texto: string): string {
     .replace(/&#0*8216;|&lsquo;/gi, "'")
     .replace(/&#0*8217;|&rsquo;/gi, "'")
     .replace(/&#0*160;|&nbsp;/gi, ' ')
+    .replace(/\b([a-z0-9]+)['’]s\b/g, '$1')
+    .replace(/\b([a-z0-9]+)s['’]\b/g, '$1s')
     .replace(/_/g, ' ')
     .replace(/[^\w\s]/g, ' ')
     .replace(/\s+/g, ' ')
@@ -313,29 +314,30 @@ export function getPotentialSequelNumbers(title: string): number[] {
   return [...new Set(result)];
 }
 
-export function extrairAno(texto: string): number[] | undefined {
+export function extrairAno(
+  texto: string,
+  opcoes: { somenteFinal?: boolean } = {}
+): number[] | undefined {
   if (!texto) return undefined;
 
-  const textoLimpo = texto
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^0-9\s-]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  // Remove padrões WxH (1920x1080, 1920 x 1080) ANTES de tokenizar —
+  // senão o "1920" viraria "ano 1920". Vale para os dois modos.
+  const semResolucao = texto.replace(/\b\d{3,4}\s*x\s*\d{3,4}\b/gi, ' ');
 
-  const candidatos = textoLimpo.match(/\b\d{4}\b/g) || [];
+  const tokens = normalizarTexto(semResolucao).split(' ').filter(Boolean);
+  if (tokens.length === 0) return undefined;
 
-  const resolucoes = new Set([1080, 2160, 1440, 4320, 720, 480]);
+  const ehAno = (t: string) => /^(19|20)\d{2}$/.test(t);
 
-  const anos = candidatos
-    .map(Number)
-    .filter(ano => {
-      if (ano < 1000 || ano > 9999) return false;
-      if (resolucoes.has(ano)) return false;
-      return true;
-    });
+  if (opcoes.somenteFinal) {
+    // length > 1: título que é só o ano ("2012") não conta.
+    if (tokens.length > 1 && ehAno(tokens[tokens.length - 1])) {
+      return [Number(tokens[tokens.length - 1])];
+    }
+    return undefined;
+  }
 
+  const anos = tokens.filter(ehAno).map(Number);
   return anos.length > 0 ? anos : undefined;
 }
 
@@ -375,16 +377,32 @@ export function extrairNumeroParte(titulo: string): number | null {
     xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16,
   };
 
+  // Ordem canônica: índice 0 → 1, índice 1 → 2, ...
+  // Já em forma normalizada ("três" → "tres", "seis" → "seis").
+  const numerosEmLetras = [
+    'um', 'dois', 'tres', 'quatro', 'cinco',
+    'seis', 'sete', 'oito', 'nove', 'dez',
+  ];
+
   const marcadores = '(?:part|parte|chapter|capitulo|cap|vol|volume|book|livro)';
 
-  // Numérico: "part 2", "parte 2", "cap 3", "vol. 2"
+  // 1) Numérico: "part 2", "parte 2", "cap 3", "vol. 2"
   const numerico = t.match(new RegExp(`\\b${marcadores}\\s*\\.?\\s*(\\d{1,2})\\b`, 'i'));
   if (numerico) {
     const n = parseInt(numerico[1], 10);
     return n > 0 ? n : null;
   }
 
-  // Romano: "part II", "parte ii", "cap I"
+  // 2) Em letras: "parte dois", "parte tres", "parte seis"
+  const emLetras = t.match(
+    new RegExp(`\\b${marcadores}\\s*\\.?\\s*(${numerosEmLetras.join('|')})\\b`, 'i')
+  );
+  if (emLetras) {
+    const idx = numerosEmLetras.indexOf(emLetras[1].toLowerCase());
+    return idx >= 0 ? idx + 1 : null;
+  }
+
+  // 3) Romano: "part II", "parte ii", "cap I"
   const romano = t.match(new RegExp(`\\b${marcadores}\\s*\\.?\\s*([ivx]{1,6})\\b`, 'i'));
   if (romano) {
     return ROMANOS[romano[1].toLowerCase()] ?? null;
@@ -701,5 +719,3 @@ export function limparPorRaridade(titulo: string, ruido: Set<string>): string {
   const uteis = tokens.filter(t => !ruido.has(t) && !isTechnicalWord(t));
   return uteis.join(' ');
 }
-
-console.log('[INFO] TechnicalWords carregado — v1.8.0');
