@@ -73,12 +73,10 @@ export class TitleFilter {
       const anoDoTituloParaIdioma = tituloParaIdioma ? extrairAno(tituloParaIdioma)?.[0] : undefined;
       const anoTorrent: number | undefined = anoDoScraper || anoDoTitulo || anoDoTituloParaIdioma;
 
-      const isCollection = isCollectionTitle(tituloTorrent);
+      const isCollection = isCollectionTitle(tituloTorrent, tipoConteudo);
 
       const yearsDoTitulo = extrairAno(tituloTorrent);
       const yearsEfetivos = (years && years.length > 0) ? years : yearsDoTitulo;
-
-
 
       // Range explícito no título é mais forte que inferência por ano. Se o range
       // não contém o alvo, rejeita já — sem depender do ano coincidir.
@@ -104,8 +102,6 @@ export class TitleFilter {
         }
       }
 
-
-
       if (
         !imdbConfirmed &&
         !isCollection &&
@@ -121,13 +117,14 @@ export class TitleFilter {
           reason: `Ano divergente: ${anoTorrent} vs ${imdbTitles.year}`
         };
       }
-
-
-
-
-      // Coleção com ano no range: delega ao SimilarityCalculator pra validar título
-      // antes de aceitar. Sem isso, "Coleção Sexta-Feira 13 1980-2009" casa com
-      // qualquer filme de 1980-2009 (ex: "Next Friday" de 2000) só porque o ano bate.
+     
+      // Branch de coleção (ano no range)
+     
+      // Coleção com ano no range: delega ao SimilarityCalculator (compararPorTamanho
+      // com ehColecao=true, que limpa tokens técnicos e palavras de coleção antes
+      // de comparar) pra validar o nome da franquia. Sem isso, "Coleção Sexta-Feira 13
+      // 1980-2009" casa com qualquer filme de 1980-2009 (ex: "Next Friday" de 2000)
+      // só porque o ano bate.
       if (isCollection && isYearInCollection) {
         const titulosComparar = imdbTitles?.allTitles?.filter(t => t && t.trim().length > 0) ?? [];
 
@@ -140,18 +137,18 @@ export class TitleFilter {
           };
         }
 
-        const comparacao = this.similarityCalculator.compararComTitulos(
+        const comparacao = this.similarityCalculator.compararPorTamanho(
           titulosComparar,
           tituloTorrent,
-          SimilarityCalculator.THRESHOLD_PRE_FILTRO
+          true   // ehColecao
         );
 
-        if (!comparacao.match) {
+        if (!comparacao.aceita) {
           return {
             matches: false,
             similarity: 0,
             torrentMetadata: metadados,
-            reason: `Coleção sem match de título (score ${comparacao.score.toFixed(2)})`
+            reason: `Coleção sem match de título (${comparacao.motivo})`
           };
         }
 
@@ -159,7 +156,7 @@ export class TitleFilter {
           matches: true,
           similarity: 0.8,
           torrentMetadata: metadados,
-          reason: `Coleção com match de título (score ${comparacao.score.toFixed(2)})`
+          reason: `Coleção com match de título (${comparacao.motivo})`
         };
       }
 
@@ -223,17 +220,28 @@ export class TitleFilter {
         };
       }
 
-      const seasonParaSimilaridade = temporadaAlvo;
+     
+      // Comparação principal
+     
+      const titulosComparar = imdbTitles?.allTitles?.filter(t => t && t.trim().length > 0) ?? [];
 
-      const resultado = await this.similarityCalculator.smartTitleContainsCheck(
+      if (titulosComparar.length === 0) {
+        return {
+          matches: false,
+          similarity: 0,
+          torrentMetadata: metadados,
+          reason: 'Sem títulos TMDB para comparar'
+        };
+      }
+
+      const comparacao = this.similarityCalculator.compararPorTamanho(
+        titulosComparar,
         tituloTorrent,
-        imdbId,
-        { year: anoTorrent, season: seasonParaSimilaridade, years: yearsEfetivos, tipoConteudo },
-        tituloParaIdioma,
-        imdbTitles ?? undefined
+        isCollection   // ehColecao: limpa tokens de coleção se ainda estiver marcado
       );
 
-      if (resultado.mediaType === 'movie' && this.episodeMatcher.temIndicadorTemporada(tituloTorrent)) {
+      const mediaType = imdbTitles?.mediaType;
+      if (mediaType === 'movie' && this.episodeMatcher.temIndicadorTemporada(tituloTorrent)) {
         return {
           matches: false,
           similarity: 0,
@@ -243,10 +251,12 @@ export class TitleFilter {
       }
 
       return {
-        matches: resultado.matches,
-        similarity: resultado.similarity,
+        matches: comparacao.aceita,
+        similarity: comparacao.aceita ? comparacao.pontuacao : 0,
         torrentMetadata: metadados,
-        reason: resultado.reason
+        reason: comparacao.aceita
+          ? `Match: ${comparacao.motivo}`
+          : `Sem match: ${comparacao.motivo}`
       };
     } catch (erro) {
       this.logger.error('Erro na comparação', {
