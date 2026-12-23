@@ -48,7 +48,7 @@ export class TitleFilter {
             const anoDoTitulo = extrairAno(tituloTorrent)?.[0];
             const anoDoTituloParaIdioma = tituloParaIdioma ? extrairAno(tituloParaIdioma)?.[0] : undefined;
             const anoTorrent = anoDoScraper || anoDoTitulo || anoDoTituloParaIdioma;
-            const isCollection = isCollectionTitle(tituloTorrent);
+            const isCollection = isCollectionTitle(tituloTorrent, tipoConteudo);
             const yearsDoTitulo = extrairAno(tituloTorrent);
             const yearsEfetivos = (years && years.length > 0) ? years : yearsDoTitulo;
             if (temporadaAlvo !== undefined) {
@@ -95,20 +95,20 @@ export class TitleFilter {
                         reason: 'Coleção sem títulos TMDB para comparar'
                     };
                 }
-                const comparacao = this.similarityCalculator.compararComTitulos(titulosComparar, tituloTorrent, SimilarityCalculator.THRESHOLD_PRE_FILTRO);
-                if (!comparacao.match) {
+                const comparacao = this.similarityCalculator.compararPorTamanho(titulosComparar, tituloTorrent, true);
+                if (!comparacao.aceita) {
                     return {
                         matches: false,
                         similarity: 0,
                         torrentMetadata: metadados,
-                        reason: `Coleção sem match de título (score ${comparacao.score.toFixed(2)})`
+                        reason: `Coleção sem match de título (${comparacao.motivo})`
                     };
                 }
                 return {
                     matches: true,
                     similarity: 0.8,
                     torrentMetadata: metadados,
-                    reason: `Coleção com match de título (score ${comparacao.score.toFixed(2)})`
+                    reason: `Coleção com match de título (${comparacao.motivo})`
                 };
             }
             if (isCollection &&
@@ -165,9 +165,18 @@ export class TitleFilter {
                     reason: 'IMDb confirmado no post'
                 };
             }
-            const seasonParaSimilaridade = temporadaAlvo;
-            const resultado = await this.similarityCalculator.smartTitleContainsCheck(tituloTorrent, imdbId, { year: anoTorrent, season: seasonParaSimilaridade, years: yearsEfetivos, tipoConteudo }, tituloParaIdioma, imdbTitles ?? undefined);
-            if (resultado.mediaType === 'movie' && this.episodeMatcher.temIndicadorTemporada(tituloTorrent)) {
+            const titulosComparar = imdbTitles?.allTitles?.filter(t => t && t.trim().length > 0) ?? [];
+            if (titulosComparar.length === 0) {
+                return {
+                    matches: false,
+                    similarity: 0,
+                    torrentMetadata: metadados,
+                    reason: 'Sem títulos TMDB para comparar'
+                };
+            }
+            const comparacao = this.similarityCalculator.compararPorTamanho(titulosComparar, tituloTorrent, isCollection);
+            const mediaType = imdbTitles?.mediaType;
+            if (mediaType === 'movie' && this.episodeMatcher.temIndicadorTemporada(tituloTorrent)) {
                 return {
                     matches: false,
                     similarity: 0,
@@ -176,10 +185,12 @@ export class TitleFilter {
                 };
             }
             return {
-                matches: resultado.matches,
-                similarity: resultado.similarity,
+                matches: comparacao.aceita,
+                similarity: comparacao.aceita ? comparacao.pontuacao : 0,
                 torrentMetadata: metadados,
-                reason: resultado.reason
+                reason: comparacao.aceita
+                    ? `Match: ${comparacao.motivo}`
+                    : `Sem match: ${comparacao.motivo}`
             };
         }
         catch (erro) {

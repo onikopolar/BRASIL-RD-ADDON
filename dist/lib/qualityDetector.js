@@ -53,13 +53,8 @@ export class QualityDetector {
         const tituloLimpo = titulo.toLowerCase();
         const foundQualities = [];
         for (const item of this.explicitResolutionPatterns) {
-            const padrao = item.pattern;
-            const qualidade = item.quality;
-            const achou = padrao.test(tituloLimpo);
-            if (achou === true) {
-                if (foundQualities.includes(qualidade) === false) {
-                    foundQualities.push(qualidade);
-                }
+            if (item.pattern.test(tituloLimpo) && !foundQualities.includes(item.quality)) {
+                foundQualities.push(item.quality);
             }
         }
         if (foundQualities.length === 0) {
@@ -67,10 +62,12 @@ export class QualityDetector {
         }
         const qualidadesPermitidas = [];
         for (let i = 0; i < foundQualities.length; i++) {
-            const q = foundQualities[i];
-            if (this.allowedQualities.includes(q) === true) {
-                qualidadesPermitidas.push(q);
+            if (this.allowedQualities.includes(foundQualities[i])) {
+                qualidadesPermitidas.push(foundQualities[i]);
             }
+        }
+        if (qualidadesPermitidas.length === 0) {
+            return ['SD'];
         }
         return this.ordenarPorQualidade(qualidadesPermitidas);
     }

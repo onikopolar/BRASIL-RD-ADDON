@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { analisarMagnet } from '../magnet/magnetHelper.js';
 import { TorboxService } from '../debrid/RealDebridService.js';
 import { RdTorrentCacheService } from '../debrid/RdTorrentCacheService.js';
@@ -14,11 +15,34 @@ function sendStatusVideo(res, resolveLogger, requestId, videoUrl) {
     res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
     res.redirect(302, `/static/videos/${filename}`);
 }
+async function resolveTorboxRedirect(streamLink, log) {
+    try {
+        const headRes = await axios.head(streamLink, {
+            maxRedirects: 0,
+            validateStatus: () => true,
+            timeout: 5000,
+        });
+        if (headRes.status >= 300 && headRes.status < 400 && headRes.headers.location) {
+            log.debug('Redirect Torbox resolvido server-side', {
+                apiStatus: headRes.status,
+                cdnHost: new URL(headRes.headers.location).host,
+            });
+            return headRes.headers.location;
+        }
+    }
+    catch (e) {
+        log.warn('Falha ao pré-resolver redirect Torbox, usando URL original', {
+            error: e.message,
+        });
+    }
+    return streamLink;
+}
 const logger = new Logger('ResolveRoutes');
 const cacheService = new CacheService();
 const rdTorrentCacheService = new RdTorrentCacheService();
 const torboxService = TorboxService.getInstance();
 const CACHE_TTL = 24 * 60 * 60 * 1000;
+const CDN_URL_TTL_MS = 10 * 60 * 1000;
 const resolveLogger = new Logger('🔄RESOLVE');
 const emVoo = new Map();
 const titlesCache = new Map();
@@ -125,7 +149,7 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
             if (torrent?.imdbId) {
                 imdbId = torrent.imdbId;
                 season = torrent.imdbSeason ?? undefined;
-                resolveLogger.info('📋 imdbId obtido do banco Torrent', { infoHash, imdbId, season });
+                resolveLogger.info(' imdbId obtido do banco Torrent', { infoHash, imdbId, season });
             }
             else {
                 titlesCache.set(infoHash, []);
@@ -158,7 +182,7 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
                 const seasonCountsCached = cachedTitle.seasonEpisodeCounts || null;
                 episodeTitlesCache.set(infoHash, episodeTitlesCached);
                 seasonEpisodeCountsCache.set(infoHash, seasonCountsCached);
-                resolveLogger.info('🗄️ TÍTULOS DO BANCO (cache DB)', {
+                resolveLogger.info('TÍTULOS DO BANCO (cache DB)', {
                     infoHash,
                     imdbId,
                     season: seasonKey,
@@ -172,57 +196,136 @@ async function getEnrichedTitlesForHash(infoHash, externalImdbId, externalSeason
                     seasonEpisodeCounts: seasonCountsCached,
                 };
             }
-            else {
-                resolveLogger.info('⏳ Cache DB expirado, atualizando da API...', { imdbId, season: seasonKey });
+            resolveLogger.info('⏳ Cache DB expirado, atualizando da API...', { imdbId, season: seasonKey });
+        }
+        const fallback = {
+            titlesPt: [],
+            titlesEn: [],
+            year: null,
+            seasonEpisodeCounts: null,
+        };
+        if (cachedTitle) {
+            fallback.titlesPt = Array.isArray(cachedTitle.titlesPt) ? cachedTitle.titlesPt : [];
+            fallback.titlesEn = Array.isArray(cachedTitle.titlesEn) ? cachedTitle.titlesEn : [];
+            fallback.year = cachedTitle.year ?? null;
+            fallback.seasonEpisodeCounts = cachedTitle.seasonEpisodeCounts ?? null;
+        }
+        const needsCrossSeason = (fallback.titlesPt.length === 0 && fallback.titlesEn.length === 0) ||
+            !fallback.seasonEpisodeCounts;
+        if (needsCrossSeason) {
+            try {
+                const otherRow = await ImdbTitleCache.findOne({
+                    where: { imdbId },
+                    attributes: ['titlesPt', 'titlesEn', 'year', 'seasonEpisodeCounts', 'updatedAt'],
+                    order: [['updatedAt', 'DESC']],
+                    raw: true,
+                });
+                if (otherRow) {
+                    if (fallback.titlesPt.length === 0 && fallback.titlesEn.length === 0) {
+                        fallback.titlesPt = Array.isArray(otherRow.titlesPt) ? otherRow.titlesPt : [];
+                        fallback.titlesEn = Array.isArray(otherRow.titlesEn) ? otherRow.titlesEn : [];
+                    }
+                    if (fallback.year === null)
+                        fallback.year = otherRow.year ?? null;
+                    if (!fallback.seasonEpisodeCounts) {
+                        fallback.seasonEpisodeCounts = otherRow.seasonEpisodeCounts ?? null;
+                    }
+                    resolveLogger.info('Fallback cross-season do DB', {
+                        imdbId,
+                        seasonTarget: seasonKey,
+                        hasCounts: !!otherRow.seasonEpisodeCounts,
+                        countsKeys: otherRow.seasonEpisodeCounts
+                            ? Object.keys(otherRow.seasonEpisodeCounts)
+                            : [],
+                    });
+                }
+            }
+            catch {
             }
         }
-        const streamHandler = StreamHandler.getInstance();
-        const tmdbData = await streamHandler.catalog.getTmdbSearchData(imdbId, season);
-        const titles = tmdbData.imdbTitles?.allTitles || [];
-        const year = tmdbData.imdbTitles?.year;
-        const episodeTitles = tmdbData.imdbTitles?.episodeTitles || null;
-        const seasonEpisodeCounts = tmdbData.imdbTitles?.seasonEpisodeCounts || null;
+        let tmdbData = null;
+        try {
+            const streamHandler = StreamHandler.getInstance();
+            tmdbData = await streamHandler.catalog.getTmdbSearchData(imdbId, season);
+        }
+        catch (apiErr) {
+            resolveLogger.warn('⚠️ API TMDB falhou — usando fallback DB', {
+                error: apiErr.message,
+            });
+        }
+        const apiTitles = tmdbData?.imdbTitles?.allTitles || [];
+        const apiYear = tmdbData?.imdbTitles?.year;
+        const apiEpisodeTitles = tmdbData?.imdbTitles?.episodeTitles || null;
+        const apiSeasonEpisodeCounts = tmdbData?.imdbTitles?.seasonEpisodeCounts || null;
         resolveLogger.debug('🔎 EPISODE_TITLES_FLOW', {
             imdbId,
             season,
-            episodeTitles: tmdbData.imdbTitles?.episodeTitles,
-            hasEpisodes: !!tmdbData.imdbTitles?.episodeTitles,
-            seasonEpisodeCounts: seasonEpisodeCounts ? `${Object.keys(seasonEpisodeCounts).length} seasons` : 'AUSENTE',
+            episodeTitles: apiEpisodeTitles,
+            hasEpisodes: !!apiEpisodeTitles,
+            seasonEpisodeCounts: apiSeasonEpisodeCounts
+                ? `${Object.keys(apiSeasonEpisodeCounts).length} seasons`
+                : 'AUSENTE',
         });
-        if (titles.length === 0) {
-            await ImdbTitleCache.upsert({
+        let finalTitlesPt;
+        let finalTitlesEn;
+        let finalYear;
+        let finalEpisodeTitles;
+        let finalSeasonEpisodeCounts;
+        if (apiTitles.length > 0) {
+            finalTitlesPt = apiTitles;
+            finalTitlesEn = apiTitles;
+            finalYear = apiYear ?? null;
+            finalEpisodeTitles = apiEpisodeTitles;
+            finalSeasonEpisodeCounts = apiSeasonEpisodeCounts ?? fallback.seasonEpisodeCounts;
+        }
+        else {
+            finalTitlesPt = fallback.titlesPt;
+            finalTitlesEn = fallback.titlesEn;
+            finalYear = fallback.year;
+            finalEpisodeTitles = apiEpisodeTitles ?? (cachedTitle?.episodeTitles ?? null);
+            finalSeasonEpisodeCounts = fallback.seasonEpisodeCounts;
+        }
+        const finalTitles = [...finalTitlesPt, ...finalTitlesEn];
+        if (finalTitles.length === 0) {
+            titlesCache.set(infoHash, []);
+            episodeTitlesCache.set(infoHash, null);
+            seasonEpisodeCountsCache.set(infoHash, finalSeasonEpisodeCounts);
+            resolveLogger.warn('⚠️ Sem títulos nem fallback — DB preservado', {
                 imdbId,
                 season: seasonKey,
-                titlesPt: [],
-                titlesEn: [],
-                year: year ?? null,
-                updatedAt: new Date()
             });
-            titlesCache.set(infoHash, []);
-            seasonEpisodeCountsCache.set(infoHash, null);
-            return { titles: undefined, episodeTitles: undefined, seasonEpisodeCounts: null };
+            return {
+                titles: undefined,
+                episodeTitles: finalEpisodeTitles,
+                seasonEpisodeCounts: finalSeasonEpisodeCounts,
+            };
         }
-        const enriched = year ? titles.map(t => `${t} ${year}`) : titles;
+        const enriched = finalYear ? finalTitles.map(t => `${t} ${finalYear}`) : finalTitles;
         titlesCache.set(infoHash, enriched);
+        episodeTitlesCache.set(infoHash, finalEpisodeTitles);
+        seasonEpisodeCountsCache.set(infoHash, finalSeasonEpisodeCounts);
         await ImdbTitleCache.upsert({
             imdbId,
             season: seasonKey,
-            titlesPt: titles,
-            titlesEn: titles,
-            year: year ?? null,
-            episodeTitles: episodeTitles,
-            seasonEpisodeCounts: seasonEpisodeCounts,
+            titlesPt: finalTitlesPt,
+            titlesEn: finalTitlesEn,
+            year: finalYear ?? null,
+            episodeTitles: finalEpisodeTitles,
+            seasonEpisodeCounts: finalSeasonEpisodeCounts,
             updatedAt: new Date()
         });
-        episodeTitlesCache.set(infoHash, episodeTitles);
-        seasonEpisodeCountsCache.set(infoHash, seasonEpisodeCounts);
         resolveLogger.info('🌐 TÍTULOS DA API (TMDB) salvos no banco', {
             infoHash,
             imdbId,
             season: seasonKey,
-            titles: enriched.join(', ')
+            titles: enriched.join(', '),
+            source: apiTitles.length > 0 ? 'API' : 'DB-fallback',
         });
-        return { titles: enriched, episodeTitles, seasonEpisodeCounts };
+        return {
+            titles: enriched,
+            episodeTitles: finalEpisodeTitles,
+            seasonEpisodeCounts: finalSeasonEpisodeCounts,
+        };
     }
     catch (error) {
         resolveLogger.error('❌ Erro ao obter títulos enriquecidos', {
@@ -340,13 +443,6 @@ export const setupResolveRoutes = (app) => {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         res.setHeader('Pragma', 'no-cache');
         res.setHeader('Expires', '0');
-        if (req.method === 'HEAD') {
-            res.setHeader('Access-Control-Allow-Origin', '*');
-            res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-            res.setHeader('Accept-Ranges', 'bytes');
-            res.setHeader('Content-Type', 'video/mp4');
-            return res.status(200).end();
-        }
         const cacheKey = `resolve:torrentio:${apiKey.substring(0, 8)}:${infoHash}:${fileIndex}:${season || 'all'}:${episode || 'all'}:${type}`;
         const cachedDirectLink = cacheService.get(cacheKey);
         if (cachedDirectLink) {
@@ -402,9 +498,10 @@ export const setupResolveRoutes = (app) => {
                 message: tbResult.message?.substring(0, 150),
             });
             if (tbResult.success && tbResult.streamLink) {
-                cacheService.set(cacheKey, tbResult.streamLink, CACHE_TTL);
+                const finalUrl = await resolveTorboxRedirect(tbResult.streamLink, resolveLogger);
+                cacheService.set(cacheKey, finalUrl, CDN_URL_TTL_MS);
                 res.setHeader('Access-Control-Allow-Origin', '*');
-                return res.redirect(302, tbResult.streamLink);
+                return res.redirect(302, finalUrl);
             }
             streamResponse = createStatusStreamForTorboxResult(baseUrl, tbResult, `resolve-${Date.now()}`, season, episode);
         }
@@ -444,9 +541,10 @@ export const setupResolveRoutes = (app) => {
             const seasonEpisodeCounts = enrichedTitles.seasonEpisodeCounts;
             const tbResult = await processMagnetWithTorbox(magnet, apiKey, magnetHash, season, episode, type, undefined, titles, episodeTitles, seasonEpisodeCounts);
             if (tbResult.success && tbResult.streamLink) {
+                const finalUrl = await resolveTorboxRedirect(tbResult.streamLink, logger);
                 res.setHeader('Access-Control-Allow-Origin', '*');
                 res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
-                return res.redirect(302, tbResult.streamLink);
+                return res.redirect(302, finalUrl);
             }
             streamResponse = createStatusStreamForTorboxResult(baseUrl, tbResult, `resolve-${Date.now()}`, season, episode);
         }

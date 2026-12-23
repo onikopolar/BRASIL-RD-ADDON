@@ -90,7 +90,7 @@ export class searchHDR {
 
       let linksDosPosts: string[] = []
 
-      for (let queryPrimaria of searchQueries ?? []) {
+      for (let queryPrimaria of searchQueries?.[1] ? [searchQueries[1]] : []) {
 
         // isso aqui é para o cache negativo
         const valorGuardado = querysParadas.get(queryPrimaria)
@@ -113,7 +113,7 @@ export class searchHDR {
 
         let achouAlgoNestaQuery = false
         let pagina = 1
-        const MAX_PAGINAS = 5
+        const MAX_PAGINAS = 2
 
         while (pagina <= MAX_PAGINAS) {
 

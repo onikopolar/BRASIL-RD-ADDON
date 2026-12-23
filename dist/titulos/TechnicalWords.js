@@ -89,6 +89,8 @@ export function normalizarTexto(texto) {
         .replace(/&#0*8216;|&lsquo;/gi, "'")
         .replace(/&#0*8217;|&rsquo;/gi, "'")
         .replace(/&#0*160;|&nbsp;/gi, ' ')
+        .replace(/\b([a-z0-9]+)['’]s\b/g, '$1')
+        .replace(/\b([a-z0-9]+)s['’]\b/g, '$1s')
         .replace(/_/g, ' ')
         .replace(/[^\w\s]/g, ' ')
         .replace(/\s+/g, ' ')
@@ -275,27 +277,21 @@ export function getPotentialSequelNumbers(title) {
     }
     return [...new Set(result)];
 }
-export function extrairAno(texto) {
+export function extrairAno(texto, opcoes = {}) {
     if (!texto)
         return undefined;
-    const textoLimpo = texto
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^0-9\s-]/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-    const candidatos = textoLimpo.match(/\b\d{4}\b/g) || [];
-    const resolucoes = new Set([1080, 2160, 1440, 4320, 720, 480]);
-    const anos = candidatos
-        .map(Number)
-        .filter(ano => {
-        if (ano < 1000 || ano > 9999)
-            return false;
-        if (resolucoes.has(ano))
-            return false;
-        return true;
-    });
+    const semResolucao = texto.replace(/\b\d{3,4}\s*x\s*\d{3,4}\b/gi, ' ');
+    const tokens = normalizarTexto(semResolucao).split(' ').filter(Boolean);
+    if (tokens.length === 0)
+        return undefined;
+    const ehAno = (t) => /^(19|20)\d{2}$/.test(t);
+    if (opcoes.somenteFinal) {
+        if (tokens.length > 1 && ehAno(tokens[tokens.length - 1])) {
+            return [Number(tokens[tokens.length - 1])];
+        }
+        return undefined;
+    }
+    const anos = tokens.filter(ehAno).map(Number);
     return anos.length > 0 ? anos : undefined;
 }
 export function extrairTamanhoMagnets(contextoSize) {
