@@ -21,7 +21,7 @@ export interface Stream {
 }
 
 export interface StreamRequest {
-  type: 'movie' | 'series' | 'iptv' | 'live';
+  type: 'movie' | 'series';
   id: string;
   title?: string;
   imdbId?: string;

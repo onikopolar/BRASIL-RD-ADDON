@@ -94,12 +94,6 @@ export class StreamHandler {
     const requestId = request.id;
     this.stats.totalRequests++;
 
-    // Short-circuit: IPTV/live não tem dados neste addon — não dispara scraping.
-    if (request.type === 'iptv' || request.type === 'live') {
-      return { streams: [] };
-    }
-
-
     if (!request.apiKey) return { streams: [] };
 
     try {
@@ -197,6 +191,67 @@ export class StreamHandler {
       if (next.done) break;
       this.seedsCheckedAt.delete(next.value);
     }
+  }
+
+  // Dispara em background a checagem de seeders via torrentinfo. Não bloqueia a resposta.
+  private fireAndForgetSeeders(torrents: any[], apiKey: string): void {
+    const hashes = [...new Set(
+      torrents
+        .map(t => (t.infoHash || '').toLowerCase())
+        .filter((h): h is string => typeof h === 'string' && h.length >= 32)
+    )];
+
+    const agora = Date.now();
+    const paraChecar = hashes.filter(h => this.precisaChecarSeeds(h, agora));
+
+    if (paraChecar.length === 0) return;
+
+    void this.enrichSeedersEmBackground(paraChecar, apiKey).catch(() => { });
+  }
+
+  // Busca seeds reais com concorrência limitada. Marca o hash só após a resposta:
+  // seeds > 0 = sucesso (TTL longo); seeds === 0 = falha (TTL curto); exceção de rede = não marca.
+  private async enrichSeedersEmBackground(hashes: string[], apiKey: string): Promise<void> {
+    const start = Date.now();
+    let atualizados = 0;
+    let vazios = 0;
+    let erros = 0;
+
+    for (let i = 0; i < hashes.length; i += this.SEEDS_BG_CONCURRENCY) {
+      const batch = hashes.slice(i, i + this.SEEDS_BG_CONCURRENCY);
+
+      await Promise.all(batch.map(async hash => {
+        try {
+          const seeds = await this.torboxService.getTorrentInfoByHash(hash, apiKey, this.SEEDS_BG_TIMEOUT_SEC);
+
+          if (seeds === null) {
+            // Erro de rede puro — não marca, próxima request tenta de novo.
+            erros++;
+          } else if (seeds > 0) {
+            await Torrent.update({ seeders: seeds }, { where: { infoHash: hash } }).catch(() => { });
+            atualizados++;
+            this.seedsCheckedAt.set(hash, { ts: Date.now(), sucesso: true });
+          } else {
+            // Torbox respondeu OK mas sem metadata — TTL curto, revalida em 5min.
+            vazios++;
+            this.seedsCheckedAt.set(hash, { ts: Date.now(), sucesso: false });
+          }
+        } catch {
+          erros++;
+        }
+      }));
+    }
+
+    this.evictSeedsCache();
+
+    this.logger.debug('SEEDERS_BG', {
+      hashes: hashes.length,
+      atualizados,
+      vazios,
+      erros,
+      durationMs: Date.now() - start,
+      cacheSize: this.seedsCheckedAt.size,
+    });
   }
 
   // Guarda os títulos TMDB no cache do Torbox pra usar no fallback de nome de arquivo.
@@ -321,6 +376,11 @@ export class StreamHandler {
         raw: true
       });
 
+      // Dispara em background — não bloqueia a resposta. Próxima request já pega seeds reais.
+      if (request.apiKey && torrents.length > 0) {
+        this.fireAndForgetSeeders(torrents, request.apiKey);
+      }
+
       const streams: Stream[] = [];
       for (const t of torrents) {
         const idioma = (t.idioma || '').toLowerCase();
@@ -373,16 +433,11 @@ export class StreamHandler {
         language: torrent.idioma || 'PT-BR',
       };
 
-      // O short-circuit na linha 98 de handleStreamRequest garante que 'iptv' e 'live'
-      // nunca chegam aqui. Estreitamos o tipo pra satisfazer o contrato do StreamFormatter,
-      // que semanticamente só trabalha com 'movie' | 'series'.
-      const streamType: 'movie' | 'series' = request.type === 'series' ? 'series' : 'movie';
-
       const streams = await this.streamFormatter.createMultipleQualityStreams(
         torrentWithMagnet,
         request,
         null,
-        streamType,
+        request.type,
         season,
         episode,
         false,

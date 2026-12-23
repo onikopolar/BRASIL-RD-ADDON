@@ -54,9 +54,7 @@ export function etagMiddleware(options = {}) {
             const etagQuoted = `"${etag}"`;
             const ifNoneMatch = req.headers['if-none-match'];
             if (ifNoneMatch === etagQuoted || ifNoneMatch === etag) {
-                if (!req._skipAppLogs) {
-                    logger.debug(`304 ${path}`, { etag: etagQuoted.substring(0, 10), size: body.length });
-                }
+                logger.debug(`304 ${path}`, { etag: etagQuoted.substring(0, 10), size: body.length });
                 res.statusCode = 304;
                 res.setHeader('ETag', etagQuoted);
                 res.removeHeader('Content-Type');
@@ -69,9 +67,7 @@ export function etagMiddleware(options = {}) {
             if (defaultMaxAge && !originalGetHeader('Cache-Control')) {
                 res.setHeader('Cache-Control', `max-age=${defaultMaxAge}, public, must-revalidate`);
             }
-            if (!req._skipAppLogs) {
-                logger.debug(`200 ${path}`, { etag: etagQuoted.substring(0, 10), size: body.length });
-            }
+            logger.debug(`200 ${path}`, { etag: etagQuoted.substring(0, 10), size: body.length });
             return originalEnd.call(res, chunk, encoding, cb);
         };
         next();

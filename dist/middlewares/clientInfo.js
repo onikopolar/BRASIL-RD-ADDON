@@ -32,9 +32,6 @@ export function extrairIp(req) {
 }
 export const clientInfoMiddleware = () => {
     return (req, res, next) => {
-        if (req._skipAppLogs) {
-            return next();
-        }
         const { ip: clientIp, source: ipSource } = extrairIp(req);
         const userAgent = req.headers['user-agent'] || '';
         const parser = new UAParser(userAgent);

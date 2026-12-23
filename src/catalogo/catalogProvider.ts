@@ -182,7 +182,7 @@ export class CatalogProvider {
 
     const sorted = this.streamFormatter.sortStreamsByQuality(uniqueStreams);
     sorted.forEach(s => metricsService.recordStreamReturned(request.type, this.extractStreamQuality(s)));
-    this.logger.info(' Catálogo', {
+    this.logger.info('📋 Catálogo', {
       imdbId: request.imdbId || request.id,
       season,
       episode,
@@ -257,7 +257,7 @@ export class CatalogProvider {
     );
 
     if (valid.length === 0) {
-      this.logger.info(' Scraping: todos torrents filtrados — 0 válidos', {
+      this.logger.info('📋 Scraping: todos torrents filtrados — 0 válidos', {
         imdbId, season: finalSeason, episode: finalEpisode,
         totalScraped: uniqueTorrents.length, totalInvalid: invalid.length
       });
@@ -461,7 +461,7 @@ export class CatalogProvider {
       });
       const topRazoes = Object.entries(razoes).sort((a, b) => b[1] - a[1]).slice(0, 5)
         .map(([k, v]) => `${v}x ${k}`).join(' | ');
-      this.logger.info(' Rejeitados', {
+      this.logger.info('📋 Rejeitados', {
         imdbId,
         alvo: `S${season ?? '?'}E${episode ?? '?'}`,
         total: invalid.length,

@@ -31,13 +31,6 @@ app.use(cors({
     exposedHeaders: ['Content-Length', 'X-Request-ID']
 }));
 app.use(express.json());
-app.use((req, _res, next) => {
-    const ua = req.headers['user-agent'] || '';
-    if ((req.path || '').includes('/manifest.json') && /okhttp|stremio/i.test(ua)) {
-        req._skipAppLogs = true;
-    }
-    next();
-});
 app.use(ultraDebugMiddleware());
 app.use(clientInfoMiddleware());
 app.use(metricsService.httpMetricsMiddleware());
@@ -100,26 +93,22 @@ function sendManifest(req, res, loggerName, extraLog = {}) {
     const ultraLogger = new Logger(loggerName);
     const apiKey = req.params.apiKey;
     const quality = req.params.quality;
-    const ua = req.get('user-agent') || '';
-    const ehClienteApp = /okhttp|stremio/i.test(ua);
     let apiKeyPreview = 'NONE';
     if (apiKey) {
         apiKeyPreview = apiKey.substring(0, 4) + '...' + apiKey.substring(apiKey.length - 4);
     }
-    if (!ehClienteApp) {
-        ultraLogger.info('MANIFEST solicitado', {
-            requestId: req._ultraDebugId,
-            apiKeyPreview: apiKeyPreview,
-            apiKeyLength: apiKey?.length || 0,
-            manifestId: manifest.id,
-            quality: quality,
-            manifestVersion: manifest.version,
-            host: req.get('host'),
-            origin: req.get('origin'),
-            userAgent: ua.substring(0, 80),
-            ...extraLog,
-        });
-    }
+    ultraLogger.info('MANIFEST solicitado', {
+        requestId: req._ultraDebugId,
+        apiKeyPreview: apiKeyPreview,
+        apiKeyLength: apiKey?.length || 0,
+        manifestId: manifest.id,
+        quality: quality,
+        manifestVersion: manifest.version,
+        host: req.get('host'),
+        origin: req.get('origin'),
+        userAgent: req.get('user-agent')?.substring(0, 80),
+        ...extraLog,
+    });
     res.setHeader('Cache-Control', 'max-age=86400, public');
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Expose-Headers', 'Content-Length, X-Request-ID, ETag');

@@ -47,7 +47,7 @@ export class searchHDR {
         let magnetsEContexto = [];
         try {
             let linksDosPosts = [];
-            for (let queryPrimaria of searchQueries?.[1] ? [searchQueries[1]] : []) {
+            for (let queryPrimaria of searchQueries ?? []) {
                 const valorGuardado = querysParadas.get(queryPrimaria);
                 if (valorGuardado !== undefined && valorGuardado > Date.now()) {
                     logger.info(`[HDR] QUERY CACHEADA — PULA`, { query: queryPrimaria });
@@ -64,7 +64,7 @@ export class searchHDR {
                 let urlBaseBludv = `https://hdrtorrents.net/pesquisa/${termoNormalizado}/`;
                 let achouAlgoNestaQuery = false;
                 let pagina = 1;
-                const MAX_PAGINAS = 2;
+                const MAX_PAGINAS = 5;
                 while (pagina <= MAX_PAGINAS) {
                     let urlCompleta = pagina === 1
                         ? urlBaseBludv

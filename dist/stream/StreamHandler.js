@@ -58,9 +58,6 @@ export class StreamHandler {
     async handleStreamRequest(request) {
         const requestId = request.id;
         this.stats.totalRequests++;
-        if (request.type === 'iptv' || request.type === 'live') {
-            return { streams: [] };
-        }
         if (!request.apiKey)
             return { streams: [] };
         try {
@@ -141,6 +138,54 @@ export class StreamHandler {
                 break;
             this.seedsCheckedAt.delete(next.value);
         }
+    }
+    fireAndForgetSeeders(torrents, apiKey) {
+        const hashes = [...new Set(torrents
+                .map(t => (t.infoHash || '').toLowerCase())
+                .filter((h) => typeof h === 'string' && h.length >= 32))];
+        const agora = Date.now();
+        const paraChecar = hashes.filter(h => this.precisaChecarSeeds(h, agora));
+        if (paraChecar.length === 0)
+            return;
+        void this.enrichSeedersEmBackground(paraChecar, apiKey).catch(() => { });
+    }
+    async enrichSeedersEmBackground(hashes, apiKey) {
+        const start = Date.now();
+        let atualizados = 0;
+        let vazios = 0;
+        let erros = 0;
+        for (let i = 0; i < hashes.length; i += this.SEEDS_BG_CONCURRENCY) {
+            const batch = hashes.slice(i, i + this.SEEDS_BG_CONCURRENCY);
+            await Promise.all(batch.map(async (hash) => {
+                try {
+                    const seeds = await this.torboxService.getTorrentInfoByHash(hash, apiKey, this.SEEDS_BG_TIMEOUT_SEC);
+                    if (seeds === null) {
+                        erros++;
+                    }
+                    else if (seeds > 0) {
+                        await Torrent.update({ seeders: seeds }, { where: { infoHash: hash } }).catch(() => { });
+                        atualizados++;
+                        this.seedsCheckedAt.set(hash, { ts: Date.now(), sucesso: true });
+                    }
+                    else {
+                        vazios++;
+                        this.seedsCheckedAt.set(hash, { ts: Date.now(), sucesso: false });
+                    }
+                }
+                catch {
+                    erros++;
+                }
+            }));
+        }
+        this.evictSeedsCache();
+        this.logger.debug('SEEDERS_BG', {
+            hashes: hashes.length,
+            atualizados,
+            vazios,
+            erros,
+            durationMs: Date.now() - start,
+            cacheSize: this.seedsCheckedAt.size,
+        });
     }
     registerTitlesForStreams(streams, titles, year) {
         if (!titles || titles.length === 0)
@@ -243,6 +288,9 @@ export class StreamHandler {
                 order: [['seeders', 'DESC']],
                 raw: true
             });
+            if (request.apiKey && torrents.length > 0) {
+                this.fireAndForgetSeeders(torrents, request.apiKey);
+            }
             const streams = [];
             for (const t of torrents) {
                 const idioma = (t.idioma || '').toLowerCase();
@@ -290,8 +338,7 @@ export class StreamHandler {
                 quality,
                 language: torrent.idioma || 'PT-BR',
             };
-            const streamType = request.type === 'series' ? 'series' : 'movie';
-            const streams = await this.streamFormatter.createMultipleQualityStreams(torrentWithMagnet, request, null, streamType, season, episode, false, 0);
+            const streams = await this.streamFormatter.createMultipleQualityStreams(torrentWithMagnet, request, null, request.type, season, episode, false, 0);
             return streams[0] || null;
         }
         catch (error) {

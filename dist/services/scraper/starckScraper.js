@@ -7,7 +7,7 @@ import { extrairAno } from '../../titulos/TechnicalWords.js';
 import { extrairRangeEpisodios, normalizarTexto, isCollectionTitle, temporadaAlvoNoRange, } from '../../titulos/TechnicalWords.js';
 import { SimilarityCalculator } from '../../titulos/SimilarityCalculator.js';
 const logger = new Logger('StarckScraper');
-const STARCK_BASE = 'https://starckfilmes-v37.com/';
+const STARCK_BASE = 'https://starckfilmes-v36.com/';
 const QUALIDADE_VALIDA_REGEX = /\b(\d{3,4}p|4k|uhd|fhd|full\s*hd|hd)\b/i;
 const similarity = SimilarityCalculator.getInstance();
 const STARCK_NEGATIVE_TTL_MS = 30 * 60 * 1000;

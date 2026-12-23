@@ -92,39 +92,48 @@ export class QualityDetector {
   // Regra principal: respeita só o que está escrito. Se não há resolução
   // no texto, devolve ['HD'] — nunca inventa uma qualidade.
   extractAllQualities(titulo: string): string[] {
-    // Título vazio: não tem o que analisar, nenhuma resolução declarada.
+    // Se o título veio vazio, não tem o que analisar: devolve HD.
     if (titulo === undefined || titulo === null || titulo === '') {
       return ['HD'];
     }
 
+    // Deixa tudo em minúsculo para facilitar a comparação.
     const tituloLimpo: string = titulo.toLowerCase();
+
+    // Aqui vamos juntando as qualidades encontradas (sem repetir).
     const foundQualities: string[] = [];
 
+    // Testa cada padrão da lista, um por um.
     for (const item of this.explicitResolutionPatterns) {
-      if (item.pattern.test(tituloLimpo) && !foundQualities.includes(item.quality)) {
-        foundQualities.push(item.quality);
+      const padrao: RegExp = item.pattern;
+      const qualidade: string = item.quality;
+
+      // .test() responde true se o padrão aparece no texto, senão false.
+      const achou: boolean = padrao.test(tituloLimpo);
+
+      if (achou === true) {
+        // Só adiciona se ainda não está na lista (evita repetição).
+        if (foundQualities.includes(qualidade) === false) {
+          foundQualities.push(qualidade);
+        }
       }
     }
 
-    // Nenhuma resolução escrita: HD (nunca inventa qualidade).
+    // Não achou nenhuma resolução: devolve HD.
     if (foundQualities.length === 0) {
       return ['HD'];
     }
 
-    // Mantém só as permitidas (descarta 'SD' quando há outra resolução junto).
+    // Filtra: mantém só as qualidades permitidas (descarta 'SD', por exemplo).
     const qualidadesPermitidas: string[] = [];
     for (let i = 0; i < foundQualities.length; i++) {
-      if (this.allowedQualities.includes(foundQualities[i])) {
-        qualidadesPermitidas.push(foundQualities[i]);
+      const q: string = foundQualities[i];
+      if (this.allowedQualities.includes(q) === true) {
+        qualidadesPermitidas.push(q);
       }
     }
 
-    // Declarou resolução, mas só SD/480p: devolve ['SD'] em vez de [].
-    // Assim não se confunde com "sem resolução" (['HD']).
-    if (qualidadesPermitidas.length === 0) {
-      return ['SD'];
-    }
-
+    // Ordena da melhor para a pior e devolve.
     return this.ordenarPorQualidade(qualidadesPermitidas);
   }
 

@@ -58,12 +58,6 @@ export function extrairIp(req: Request | any): { ip: string; source: string } {
 
 export const clientInfoMiddleware = () => {
   return (req: Request, res: Response, next: NextFunction) => {
-    // Requests de manifest feitas pelo app (Nuvio/Stremio mobile):
-    // silencia o ClientInfo. A flag é setada em server.ts.
-    if ((req as any)._skipAppLogs) {
-      return next();
-    }
-
     const { ip: clientIp, source: ipSource } = extrairIp(req);
 
     const userAgent = req.headers['user-agent'] || '';

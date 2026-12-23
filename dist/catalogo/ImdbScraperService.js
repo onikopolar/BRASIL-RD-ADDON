@@ -53,7 +53,7 @@ export class ImdbScraperService {
         ImdbScraperService.cleanupTimer = setInterval(() => {
             const now = Date.now();
             for (const [key, entry] of ImdbScraperService.globalCache.entries()) {
-                if (now - entry.timestamp > ImdbScraperService.CACHE_TTL_MS) {
+                if (now - entry.timestamp > ImdbScraperService.prototype.cacheTTL) {
                     ImdbScraperService.globalCache.delete(key);
                 }
             }
@@ -69,7 +69,8 @@ export class ImdbScraperService {
         const cached = ImdbScraperService.globalCache.get(key);
         if (!cached)
             return undefined;
-        if (Date.now() - cached.timestamp > ImdbScraperService.CACHE_TTL_MS) {
+        const ttl = ImdbScraperService.prototype.cacheTTL;
+        if (Date.now() - cached.timestamp > ttl) {
             ImdbScraperService.globalCache.delete(key);
             return undefined;
         }
@@ -179,8 +180,6 @@ export class ImdbScraperService {
         return value;
     }
     async saveToDbCache(imdbId, season, data) {
-        if (!data.allTitles || data.allTitles.length === 0)
-            return;
         try {
             const origClean = this.corrigirMojibake(data.originalTitle || '');
             const ptClean = data.portugueseTitle ? this.corrigirMojibake(data.portugueseTitle) : null;
@@ -214,58 +213,6 @@ export class ImdbScraperService {
             logger.debug('DB_CACHE_WRITE_FAIL', { imdbId, season, error: err instanceof Error ? err.message : 'Erro' });
         }
     }
-    async getTitlesViaCinemeta(imdbId, season) {
-        for (const tipo of ['series', 'movie']) {
-            try {
-                const r = await axios.get(`https://v3-cinemeta.strem.io/meta/${tipo}/${imdbId}.json`, { timeout: 10000 });
-                const meta = r.data?.meta;
-                if (!meta?.name)
-                    continue;
-                const nome = this.normalizeTitle(meta.name);
-                if (!nome)
-                    continue;
-                const ano = parseInt(String(meta.year || meta.releaseInfo || '').substring(0, 4), 10) || undefined;
-                let seasonEpisodeCounts = null;
-                let episodeTitles = [];
-                if (tipo === 'series' && Array.isArray(meta.videos)) {
-                    const counts = {};
-                    for (const v of meta.videos) {
-                        const s = Number(v.season);
-                        if (s > 0)
-                            counts[s] = (counts[s] || 0) + 1;
-                    }
-                    if (Object.keys(counts).length > 0)
-                        seasonEpisodeCounts = counts;
-                    if (season !== undefined && season > 0) {
-                        for (const v of meta.videos) {
-                            if (Number(v.season) !== season)
-                                continue;
-                            const episodeNumber = Number(v.episode ?? v.number);
-                            const nameEn = v.name || v.title;
-                            if (episodeNumber && nameEn)
-                                episodeTitles.push({ episodeNumber, nameEn });
-                        }
-                    }
-                }
-                logger.debug('Cinemeta títulos/contagens obtidos', { imdbId, tipo, temporadas: seasonEpisodeCounts ? Object.keys(seasonEpisodeCounts).length : 0 });
-                return {
-                    originalTitle: nome,
-                    portugueseTitle: null,
-                    portugueseTitleRaw: null,
-                    allTitles: [nome],
-                    foundInPortuguese: false,
-                    portuguesePriority: false,
-                    year: ano,
-                    mediaType: tipo === 'series' ? 'tv' : 'movie',
-                    episodeTitles,
-                    seasonEpisodeCounts,
-                };
-            }
-            catch {
-            }
-        }
-        return null;
-    }
     async getTitlesFromImdbId(imdbId, season) {
         try {
             const cacheKey = season ? `${imdbId}:s${season}` : imdbId;
@@ -284,24 +231,9 @@ export class ImdbScraperService {
                 logger.debug('TMDB API offline, usando fallback HTML', { imdbId });
                 const htmlResult = await getTmdbTitlesViaHtml(imdbId);
                 if (htmlResult) {
-                    if (!htmlResult.seasonEpisodeCounts || (season && season > 0 && !htmlResult.episodeTitles?.length)) {
-                        const cine = await this.getTitlesViaCinemeta(imdbId, season);
-                        if (cine && cine.mediaType === 'tv') {
-                            if (!htmlResult.seasonEpisodeCounts)
-                                htmlResult.seasonEpisodeCounts = cine.seasonEpisodeCounts;
-                            if (season && season > 0 && !htmlResult.episodeTitles?.length)
-                                htmlResult.episodeTitles = cine.episodeTitles;
-                        }
-                    }
                     ImdbScraperService.setCache(cacheKey, { data: htmlResult, timestamp: Date.now() });
                     await this.saveToDbCache(imdbId, seasonKey, htmlResult);
                     return htmlResult;
-                }
-                const cineResult = await this.getTitlesViaCinemeta(imdbId, season);
-                if (cineResult) {
-                    ImdbScraperService.setCache(cacheKey, { data: cineResult, timestamp: Date.now() });
-                    await this.saveToDbCache(imdbId, seasonKey, cineResult);
-                    return cineResult;
                 }
                 logger.debug('TMDB HTML fallback falhou, tentando IMDb HTML', { imdbId });
                 const imdbResult = await this.scrapeImdbTitle(imdbId);
@@ -637,9 +569,16 @@ export class ImdbScraperService {
     clearInstanceCache() {
         ImdbScraperService.clearGlobalCache();
     }
+    getStats() {
+        return {
+            cacheSize: ImdbScraperService.globalCache.size,
+            cacheTTL: this.cacheTTL,
+            version: '2.5.2',
+            feature: 'Fallback HTML + cache memória + cache banco + correção mojibake + separação PT/EN no DB + fallback Cinemeta + preservação de hífen no normalizeTitle (fix 9-1-1)',
+        };
+    }
 }
 ImdbScraperService.globalCache = new Map();
-ImdbScraperService.CACHE_TTL_MS = 5 * 60 * 1000;
 ImdbScraperService.MAX_CACHE_SIZE = 1000;
 ImdbScraperService.cleanupTimer = null;
 ImdbScraperService.CACHE_CLEANUP_INTERVAL = 5 * 60 * 1000;

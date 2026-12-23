@@ -5,23 +5,55 @@ const logger = new Logger('ULTRA-DEBUG');
 const manifestLogger = new Logger('MANIFEST-DEBUG');
 const configureLogger = new Logger('CONFIGURE-DEBUG');
 const SKIP_PATHS = ['/health', '/metrics', '/favicon.ico', '/cache/status'];
-const PREVIEW_MAX_CHARS = 200;
+const SENSITIVE_KEY_PATTERNS = [
+    'apikey', 'api_key', 'token', 'authorization', 'password', 'secret', 'rd_key', 'torbox',
+];
 function maskUrl(url) {
-    let masked = url.replace(/(\/(?:torbox|realdebrid)=)([^\/?\s"']+)/gi, '$1***');
-    masked = masked.replace(/([?&](?:token|apikey|api_key)=)([^&\s"']+)/gi, '$1***');
+    let masked = url.replace(/(\/torbox=)([a-f0-9-]{32,36})(\/|$)/gi, '$1***$3');
+    masked = masked.replace(/([?&]token=)([^&\s]+)/gi, '$1***');
+    return masked;
+}
+function maskSensitive(obj, depth = 0) {
+    if (depth > 3)
+        return '[MAX_DEPTH]';
+    if (!obj || typeof obj !== 'object') {
+        if (typeof obj === 'string' && obj.length > 30) {
+            return obj.substring(0, 8) + '...' + obj.substring(obj.length - 8);
+        }
+        return obj;
+    }
+    if (Array.isArray(obj))
+        return obj.map((i) => maskSensitive(i, depth + 1));
+    const masked = {};
+    for (const [k, v] of Object.entries(obj)) {
+        const keyLower = k.toLowerCase();
+        if (SENSITIVE_KEY_PATTERNS.some(s => keyLower.includes(s))) {
+            masked[k] = typeof v === 'string'
+                ? v.substring(0, 4) + '***MASKED***' + v.substring(v.length - 4)
+                : '***MASKED***';
+        }
+        else {
+            masked[k] = maskSensitive(v, depth + 1);
+        }
+    }
     return masked;
 }
 function getBodyPreview(body) {
-    if (typeof body === 'string') {
-        if (body.length > PREVIEW_MAX_CHARS) {
-            return body.substring(0, PREVIEW_MAX_CHARS) + '...';
-        }
-        return body;
+    try {
+        const str = typeof body === 'string' ? body : JSON.stringify(body);
+        return str.length > 200 ? str.substring(0, 200) + '...' : str;
     }
-    if (Buffer.isBuffer(body)) {
-        return `[buffer ${body.length} bytes]`;
+    catch {
+        return '';
     }
-    return '';
+}
+function getBodySize(body) {
+    try {
+        return typeof body === 'string' ? body.length : JSON.stringify(body).length;
+    }
+    catch {
+        return 0;
+    }
 }
 function shouldSkipPath(path) {
     return SKIP_PATHS.some(p => path === p || path.startsWith(p));
@@ -29,17 +61,21 @@ function shouldSkipPath(path) {
 function generateRequestId() {
     return crypto.randomUUID().substring(0, 8);
 }
-function createInfoMiddleware(log, mensagem, shouldLog) {
+function logResponse(requestId, res, startTime, body, type, shouldSkip) {
+    if (shouldSkip)
+        return;
+    const responseTime = Date.now() - startTime;
+    const preview = maskUrl(getBodyPreview(body));
+    const size = getBodySize(body);
+    logger.debug(`◀ RESPONSE #${requestId} ${res.statusCode} (${responseTime}ms) ${type}`, { size, preview });
+}
+function createInfoMiddleware(log, mensagem) {
     return (req, _res, next) => {
-        if (req._skipAppLogs)
-            return next();
-        if (!shouldLog || shouldLog(req)) {
-            log.info(mensagem, {
-                requestId: req._ultraDebugId,
-                host: req.headers.host,
-                userAgent: req.headers['user-agent']?.substring(0, 100),
-            });
-        }
+        log.info(mensagem, {
+            requestId: req._ultraDebugId,
+            host: req.headers.host,
+            userAgent: req.headers['user-agent']?.substring(0, 100),
+        });
         next();
     };
 }
@@ -47,47 +83,43 @@ export const ultraDebugMiddleware = () => {
     return (req, res, next) => {
         const requestId = generateRequestId();
         req._ultraDebugId = requestId;
-        const shouldSkip = shouldSkipPath(req.path);
-        if (shouldSkip) {
-            return next();
-        }
-        if (req._skipAppLogs) {
-            return next();
-        }
         const startTime = Date.now();
-        const { ip, source } = extrairIp(req);
-        logger.debug(`▶ REQUEST #${requestId} ${req.method} ${maskUrl(req.path)}`, {
-            ip,
-            ipSource: source,
-            userAgent: req.headers['user-agent']?.substring(0, 120),
-        });
-        let bodyPreview = '';
+        const shouldSkip = shouldSkipPath(req.path);
+        if (!shouldSkip) {
+            const { ip, source } = extrairIp(req);
+            logger.debug(`▶ REQUEST #${requestId} ${req.method} ${maskUrl(req.path)}`, {
+                ip,
+                ipSource: source,
+                userAgent: req.headers['user-agent']?.substring(0, 120),
+            });
+        }
+        const originalJson = res.json.bind(res);
         const originalSend = res.send.bind(res);
+        const originalRedirect = res.redirect.bind(res);
+        res.json = function (body) {
+            logResponse(requestId, res, startTime, body, 'JSON', shouldSkip);
+            return originalJson(body);
+        };
         res.send = function (body) {
-            if (!bodyPreview) {
-                bodyPreview = getBodyPreview(body);
-            }
+            logResponse(requestId, res, startTime, body, 'SEND', shouldSkip);
             return originalSend(body);
         };
-        res.on('finish', () => {
+        res.redirect = function (url, statusOrUrl) {
             const responseTime = Date.now() - startTime;
-            const statusCode = res.statusCode;
-            const size = Number(res.getHeader('content-length')) || 0;
-            const location = res.getHeader('location');
-            if (location && statusCode >= 300 && statusCode < 400) {
-                logger.debug(`◀ RESPONSE #${requestId} ${statusCode} (${responseTime}ms) REDIRECT → ${maskUrl(String(location))}`);
-                return;
+            const isStatusFirst = typeof url === 'number';
+            const statusCode = isStatusFirst
+                ? url
+                : (typeof statusOrUrl === 'number' ? statusOrUrl : 302);
+            const redirectUrl = isStatusFirst ? String(statusOrUrl || '') : url;
+            if (!shouldSkip) {
+                logger.debug(`◀ RESPONSE #${requestId} ${statusCode} (${responseTime}ms) REDIRECT → ${maskUrl(redirectUrl)}`);
             }
-            logger.debug(`◀ RESPONSE #${requestId} ${statusCode} (${responseTime}ms)`, {
-                size,
-                preview: maskUrl(bodyPreview),
-            });
-        });
+            if (isStatusFirst)
+                return originalRedirect(statusCode, redirectUrl);
+            return originalRedirect(redirectUrl);
+        };
         next();
     };
 };
-export const manifestDebugMiddleware = () => createInfoMiddleware(manifestLogger, ' MANIFEST SOLICITADO', (req) => {
-    const ua = req.headers['user-agent'] || '';
-    return !/okhttp|stremio/i.test(ua);
-});
+export const manifestDebugMiddleware = () => createInfoMiddleware(manifestLogger, ' MANIFEST SOLICITADO');
 export const configureDebugMiddleware = () => createInfoMiddleware(configureLogger, ' PÁGINA DE CONFIGURAÇÃO SOLICITADA');

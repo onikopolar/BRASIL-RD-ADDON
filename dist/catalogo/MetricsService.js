@@ -10,95 +10,94 @@ export class MetricsService {
     }
     initializeMetrics() {
         try {
-            const registers = [this.register];
             this.httpRequestDuration = new client.Histogram({
                 name: 'http_request_duration_seconds',
                 help: 'Duração das requisições HTTP em segundos',
                 labelNames: ['method', 'route', 'status_code'],
-                buckets: [0.1, 0.5, 1, 2, 5, 10],
-                registers
+                buckets: [0.1, 0.5, 1, 2, 5, 10]
             });
             this.httpRequestTotal = new client.Counter({
                 name: 'http_requests_total',
                 help: 'Total de requisições HTTP',
-                labelNames: ['method', 'route', 'status_code'],
-                registers
+                labelNames: ['method', 'route', 'status_code']
             });
             this.httpRequestErrors = new client.Counter({
                 name: 'http_request_errors_total',
                 help: 'Total de erros HTTP',
-                labelNames: ['method', 'route', 'error_type'],
-                registers
+                labelNames: ['method', 'route', 'error_type']
             });
             this.cacheHits = new client.Counter({
                 name: 'cache_hits_total',
-                help: 'Total de hits no cache',
-                registers
+                help: 'Total de hits no cache'
             });
             this.cacheMisses = new client.Counter({
                 name: 'cache_misses_total',
-                help: 'Total de misses no cache',
-                registers
+                help: 'Total de misses no cache'
             });
             this.cacheSize = new client.Gauge({
                 name: 'cache_size',
-                help: 'Tamanho atual do cache',
-                registers
+                help: 'Tamanho atual do cache'
             });
             this.queuePending = new client.Gauge({
                 name: 'queue_pending_tasks',
                 help: 'Tarefas pendentes na fila',
-                labelNames: ['queue_name'],
-                registers
+                labelNames: ['queue_name']
             });
             this.queueActive = new client.Gauge({
                 name: 'queue_active_tasks',
                 help: 'Tarefas ativas na fila',
-                labelNames: ['queue_name'],
-                registers
+                labelNames: ['queue_name']
             });
             this.queueCompleted = new client.Counter({
                 name: 'queue_completed_tasks_total',
                 help: 'Total de tarefas completadas',
-                labelNames: ['queue_name'],
-                registers
+                labelNames: ['queue_name']
             });
             this.streamsReturned = new client.Counter({
                 name: 'streams_returned_total',
                 help: 'Total de streams retornados',
-                labelNames: ['type', 'quality'],
-                registers
+                labelNames: ['type', 'quality']
             });
             this.streamsByQuality = new client.Counter({
                 name: 'streams_by_quality_total',
                 help: 'Streams por qualidade',
-                labelNames: ['quality'],
-                registers
+                labelNames: ['quality']
             });
             this.streamsByType = new client.Counter({
                 name: 'streams_by_type_total',
                 help: 'Streams por tipo',
-                labelNames: ['type'],
-                registers
+                labelNames: ['type']
             });
             this.clientsByBrowser = new client.Counter({
                 name: 'clients_by_browser_total',
                 help: 'Clientes por navegador',
-                labelNames: ['browser'],
-                registers
+                labelNames: ['browser']
             });
             this.clientsByOS = new client.Counter({
                 name: 'clients_by_os_total',
                 help: 'Clientes por sistema operacional',
-                labelNames: ['os'],
-                registers
+                labelNames: ['os']
             });
             this.clientsByDevice = new client.Counter({
                 name: 'clients_by_device_total',
                 help: 'Clientes por dispositivo',
-                labelNames: ['device'],
-                registers
+                labelNames: ['device']
             });
+            this.register.registerMetric(this.httpRequestDuration);
+            this.register.registerMetric(this.httpRequestTotal);
+            this.register.registerMetric(this.httpRequestErrors);
+            this.register.registerMetric(this.cacheHits);
+            this.register.registerMetric(this.cacheMisses);
+            this.register.registerMetric(this.cacheSize);
+            this.register.registerMetric(this.queuePending);
+            this.register.registerMetric(this.queueActive);
+            this.register.registerMetric(this.queueCompleted);
+            this.register.registerMetric(this.streamsReturned);
+            this.register.registerMetric(this.streamsByQuality);
+            this.register.registerMetric(this.streamsByType);
+            this.register.registerMetric(this.clientsByBrowser);
+            this.register.registerMetric(this.clientsByOS);
+            this.register.registerMetric(this.clientsByDevice);
             this.isInitialized = true;
             this.logger.debug('MetricsService ready');
         }
@@ -108,26 +107,17 @@ export class MetricsService {
             });
         }
     }
-    getRouteLabel(req) {
-        const routePath = req.route?.path;
-        if (routePath === undefined || routePath === null) {
-            return 'unmatched';
-        }
-        const base = req.baseUrl || '';
-        const label = base + String(routePath);
-        return label.substring(0, 100);
-    }
     httpMetricsMiddleware() {
         return (req, res, next) => {
             const startTime = Date.now();
-            const clientInfo = req._clientInfo || req.clientInfo;
-            if (clientInfo) {
-                this.clientsByBrowser.inc({ browser: String(clientInfo.browser || 'unknown').substring(0, 40) });
-                this.clientsByOS.inc({ os: String(clientInfo.os || 'unknown').substring(0, 40) });
-                this.clientsByDevice.inc({ device: String(clientInfo.deviceType || 'unknown').substring(0, 40) });
+            const route = req.route?.path || req.path;
+            if (req.clientInfo) {
+                const clientInfo = req.clientInfo;
+                this.clientsByBrowser.inc({ browser: clientInfo.browser || 'unknown' });
+                this.clientsByOS.inc({ os: clientInfo.os || 'unknown' });
+                this.clientsByDevice.inc({ device: clientInfo.deviceType || 'unknown' });
             }
             res.on('finish', () => {
-                const route = this.getRouteLabel(req);
                 const duration = (Date.now() - startTime) / 1000;
                 const statusCode = res.statusCode.toString();
                 this.httpRequestDuration.observe({ method: req.method, route, status_code: statusCode }, duration);
@@ -166,14 +156,6 @@ export class MetricsService {
     }
     metricsRoute() {
         return async (req, res) => {
-            const token = process.env.METRICS_TOKEN;
-            if (token) {
-                const auth = req.get('authorization') || '';
-                if (auth !== `Bearer ${token}`) {
-                    res.status(401).json({ error: 'Não autorizado' });
-                    return;
-                }
-            }
             try {
                 res.set('Content-Type', this.register.contentType);
                 const metrics = await this.register.metrics();

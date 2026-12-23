@@ -9,32 +9,59 @@ const configureLogger = new Logger('CONFIGURE-DEBUG');
 
 const SKIP_PATHS = ['/health', '/metrics', '/favicon.ico', '/cache/status'];
 
-const PREVIEW_MAX_CHARS = 200;
+const SENSITIVE_KEY_PATTERNS = [
+  'apikey', 'api_key', 'token', 'authorization', 'password', 'secret', 'rd_key', 'torbox',
+];
 
 // Módulo: helpers puros, sem estado.
 
-// Mascara API keys na URL: /torbox=XXX, /realdebrid=XXX (qualquer tamanho/formato)
-// e parâmetros de query como token, apikey e api_key.
 function maskUrl(url: string): string {
-  let masked = url.replace(/(\/(?:torbox|realdebrid)=)([^\/?\s"']+)/gi, '$1***');
-  masked = masked.replace(/([?&](?:token|apikey|api_key)=)([^&\s"']+)/gi, '$1***');
+  let masked = url.replace(/(\/torbox=)([a-f0-9-]{32,36})(\/|$)/gi, '$1***$3');
+  masked = masked.replace(/([?&]token=)([^&\s]+)/gi, '$1***');
   return masked;
 }
 
-// Preview barato: só corta strings. Nunca faz JSON.stringify.
-// (res.json() do Express já chama res.send() com a string pronta,
-// então o body que chega aqui normalmente já é string.)
-function getBodyPreview(body: any): string {
-  if (typeof body === 'string') {
-    if (body.length > PREVIEW_MAX_CHARS) {
-      return body.substring(0, PREVIEW_MAX_CHARS) + '...';
+function maskSensitive(obj: any, depth: number = 0): any {
+  if (depth > 3) return '[MAX_DEPTH]';
+
+  if (!obj || typeof obj !== 'object') {
+    if (typeof obj === 'string' && obj.length > 30) {
+      return obj.substring(0, 8) + '...' + obj.substring(obj.length - 8);
     }
-    return body;
+    return obj;
   }
-  if (Buffer.isBuffer(body)) {
-    return `[buffer ${body.length} bytes]`;
+
+  if (Array.isArray(obj)) return obj.map((i: any) => maskSensitive(i, depth + 1));
+
+  const masked: any = {};
+  for (const [k, v] of Object.entries(obj)) {
+    const keyLower = k.toLowerCase();
+    if (SENSITIVE_KEY_PATTERNS.some(s => keyLower.includes(s))) {
+      masked[k] = typeof v === 'string'
+        ? v.substring(0, 4) + '***MASKED***' + v.substring(v.length - 4)
+        : '***MASKED***';
+    } else {
+      masked[k] = maskSensitive(v, depth + 1);
+    }
   }
-  return '';
+  return masked;
+}
+
+function getBodyPreview(body: any): string {
+  try {
+    const str = typeof body === 'string' ? body : JSON.stringify(body);
+    return str.length > 200 ? str.substring(0, 200) + '...' : str;
+  } catch {
+    return '';
+  }
+}
+
+function getBodySize(body: any): number {
+  try {
+    return typeof body === 'string' ? body.length : JSON.stringify(body).length;
+  } catch {
+    return 0;
+  }
 }
 
 function shouldSkipPath(path: string): boolean {
@@ -45,17 +72,30 @@ function generateRequestId(): string {
   return crypto.randomUUID().substring(0, 8);
 }
 
+// Logger interno: aceita a linha e o campo extra, respeita o skip.
+function logResponse(
+  requestId: string,
+  res: any,
+  startTime: number,
+  body: any,
+  type: 'JSON' | 'SEND',
+  shouldSkip: boolean,
+): void {
+  if (shouldSkip) return;
+  const responseTime = Date.now() - startTime;
+  const preview = maskUrl(getBodyPreview(body));
+  const size = getBodySize(body);
+  logger.debug(`◀ RESPONSE #${requestId} ${res.statusCode} (${responseTime}ms) ${type}`, { size, preview });
+}
+
 // Fábrica única para os middlewares de log informativo (manifest/configure).
-function createInfoMiddleware(log: Logger, mensagem: string, shouldLog?: (req: any) => boolean) {
+function createInfoMiddleware(log: Logger, mensagem: string) {
   return (req: any, _res: any, next: NextFunction) => {
-    if (req._skipAppLogs) return next();
-    if (!shouldLog || shouldLog(req)) {
-      log.info(mensagem, {
-        requestId: req._ultraDebugId,
-        host: req.headers.host,
-        userAgent: req.headers['user-agent']?.substring(0, 100),
-      });
-    }
+    log.info(mensagem, {
+      requestId: req._ultraDebugId,
+      host: req.headers.host,
+      userAgent: req.headers['user-agent']?.substring(0, 100),
+    });
     next();
   };
 }
@@ -64,72 +104,55 @@ export const ultraDebugMiddleware = () => {
   return (req: any, res: any, next: NextFunction) => {
     const requestId = generateRequestId();
     req._ultraDebugId = requestId;
+    const startTime = Date.now();
 
     const shouldSkip = shouldSkipPath(req.path);
 
-    // Rotas ignoradas (health, metrics...) não precisam de nenhum wrapper
-    if (shouldSkip) {
-      return next();
+    if (!shouldSkip) {
+      const { ip, source } = extrairIp(req);
+      logger.debug(`▶ REQUEST #${requestId} ${req.method} ${maskUrl(req.path)}`, {
+        ip,
+        ipSource: source,
+        userAgent: req.headers['user-agent']?.substring(0, 120),
+      });
     }
 
-    // Requests de manifest feitas pelo app (Nuvio/Stremio mobile):
-    // silencia ▶ REQUEST e ◀ RESPONSE. A flag é setada em server.ts
-    // pelo detector que roda antes deste middleware.
-    if (req._skipAppLogs) {
-      return next();
-    }
-
-    const startTime = Date.now();
-
-    const { ip, source } = extrairIp(req);
-    logger.debug(`▶ REQUEST #${requestId} ${req.method} ${maskUrl(req.path)}`, {
-      ip,
-      ipSource: source,
-      userAgent: req.headers['user-agent']?.substring(0, 120),
-    });
-
-    // Guarda só um pedacinho (200 chars) do corpo da resposta.
-    // Só res.send é interceptado: res.json() chama res.send() por dentro,
-    // então interceptar os dois gerava log duplicado.
-    let bodyPreview = '';
+    const originalJson = res.json.bind(res);
     const originalSend = res.send.bind(res);
+    const originalRedirect = res.redirect.bind(res);
+
+    res.json = function (body: any) {
+      logResponse(requestId, res, startTime, body, 'JSON', shouldSkip);
+      return originalJson(body);
+    };
+
     res.send = function (body: any) {
-      if (!bodyPreview) {
-        bodyPreview = getBodyPreview(body);
-      }
+      logResponse(requestId, res, startTime, body, 'SEND', shouldSkip);
       return originalSend(body);
     };
 
-    // Um único log por requisição, quando a resposta termina.
-    // Cobre json, send, redirect e end sem precisar de wrappers.
-    res.on('finish', () => {
+    res.redirect = function (url: string | number, statusOrUrl?: string | number) {
       const responseTime = Date.now() - startTime;
-      const statusCode = res.statusCode;
-      const size = Number(res.getHeader('content-length')) || 0;
-      const location = res.getHeader('location');
+      const isStatusFirst = typeof url === 'number';
+      const statusCode = isStatusFirst
+        ? url
+        : (typeof statusOrUrl === 'number' ? statusOrUrl : 302);
+      const redirectUrl = isStatusFirst ? String(statusOrUrl || '') : url;
 
-      if (location && statusCode >= 300 && statusCode < 400) {
-        logger.debug(
-          `◀ RESPONSE #${requestId} ${statusCode} (${responseTime}ms) REDIRECT → ${maskUrl(String(location))}`
-        );
-        return;
+      if (!shouldSkip) {
+        logger.debug(`◀ RESPONSE #${requestId} ${statusCode} (${responseTime}ms) REDIRECT → ${maskUrl(redirectUrl)}`);
       }
 
-      logger.debug(`◀ RESPONSE #${requestId} ${statusCode} (${responseTime}ms)`, {
-        size,
-        preview: maskUrl(bodyPreview),
-      });
-    });
+      if (isStatusFirst) return originalRedirect(statusCode, redirectUrl);
+      return originalRedirect(redirectUrl);
+    };
 
     next();
   };
 };
 
 export const manifestDebugMiddleware = () =>
-  createInfoMiddleware(manifestLogger, ' MANIFEST SOLICITADO', (req) => {
-    const ua = req.headers['user-agent'] || '';
-    return !/okhttp|stremio/i.test(ua);
-  });
+  createInfoMiddleware(manifestLogger, ' MANIFEST SOLICITADO');
 
 export const configureDebugMiddleware = () =>
   createInfoMiddleware(configureLogger, ' PÁGINA DE CONFIGURAÇÃO SOLICITADA');
