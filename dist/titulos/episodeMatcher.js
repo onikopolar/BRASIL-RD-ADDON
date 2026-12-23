@@ -1,12 +1,15 @@
-import { extrairRangeEpisodios, normalizarTexto } from './TechnicalWords.js';
+import { extrairRangeEpisodios, normalizarTexto, temporadaAlvoNoRange, } from './TechnicalWords.js';
+export const EXTENSOES_VIDEO = [
+    '.mp4', '.mkv', '.avi', '.mov', '.wmv', '.flv', '.webm', '.m4v',
+    '.mpg', '.mpeg', '.3gp', '.ts', '.mts', '.m2ts', '.vob',
+];
+const TAMANHO_MINIMO_NOME = 4;
 function compararNumeros(a, b) {
     return a - b;
 }
 export class EpisodeMatcher {
     constructor() {
-        this.extensoesVideo = new Set([
-            '.mkv', '.mp4', '.avi', '.webm', '.mov', '.wmv', '.flv', '.ts', '.m4v',
-        ]);
+        this.extensoesVideo = new Set(EXTENSOES_VIDEO);
     }
     static getInstance() {
         if (!EpisodeMatcher.instance) {
@@ -14,86 +17,119 @@ export class EpisodeMatcher {
         }
         return EpisodeMatcher.instance;
     }
-    arquivoPertenceAoEpisodio(caminhoCompleto, temporadaAlvo, episodioAlvo) {
-        if (!this.ehArquivoDeVideo(caminhoCompleto)) {
+    arquivoPertenceATemporada(caminhoCompleto, temporadaAlvo) {
+        if (!this.ehArquivoDeVideo(caminhoCompleto))
             return false;
-        }
-        const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
-        const range = extrairRangeEpisodios(nomeArquivo);
-        return (range !== null &&
-            range.seasonStart === temporadaAlvo &&
-            range.episodeStart === episodioAlvo &&
-            range.episodeEnd === episodioAlvo);
+        const ctx = this.resolverContexto(caminhoCompleto);
+        return this.temporadaConfereComAlvo(ctx, temporadaAlvo);
+    }
+    arquivoPertenceAoEpisodio(caminhoCompleto, temporadaAlvo, episodioAlvo) {
+        if (!this.ehArquivoDeVideo(caminhoCompleto))
+            return false;
+        const ctx = this.resolverContexto(caminhoCompleto);
+        return this.episodioSxxExxConfereComAlvo(ctx, temporadaAlvo, episodioAlvo);
     }
     arquivoPertenceAoEpisodioComTitulos(caminhoCompleto, temporadaAlvo, episodioAlvo, episodeTitles, seasonEpisodeCounts) {
-        if (!this.ehArquivoDeVideo(caminhoCompleto)) {
+        if (!this.ehArquivoDeVideo(caminhoCompleto))
             return false;
-        }
+        const ctx = this.resolverContexto(caminhoCompleto);
+        if (!this.temporadaConfereComAlvo(ctx, temporadaAlvo))
+            return false;
         if (episodeTitles && episodeTitles.length > 0) {
-            let epData = undefined;
+            let epData;
             for (let i = 0; i < episodeTitles.length; i++) {
                 if (episodeTitles[i].episodeNumber === episodioAlvo) {
                     epData = episodeTitles[i];
                     break;
                 }
             }
-            if (epData) {
-                const nomeArquivo = normalizarTexto(this.extrairNomeArquivo(caminhoCompleto)
-                    .toLowerCase()
-                    .replace(/\.[^.]+$/, ''));
-                const candidatos = [epData.namePt, epData.nameEn];
-                const nomesNormalizados = [];
-                for (let i = 0; i < candidatos.length; i++) {
-                    const candidato = candidatos[i];
-                    if (candidato) {
-                        nomesNormalizados.push(normalizarTexto(candidato));
-                    }
-                }
-                for (let i = 0; i < nomesNormalizados.length; i++) {
-                    const nome = nomesNormalizados[i];
-                    if (nomeArquivo.includes(nome) || nome.includes(nomeArquivo)) {
-                        return true;
-                    }
-                }
+            if (epData && this.nomeDoArquivoBateComEpisodio(ctx.nomeArquivo, epData)) {
+                return true;
             }
         }
-        if (this.arquivoPertenceAoEpisodio(caminhoCompleto, temporadaAlvo, episodioAlvo)) {
+        if (this.podeUsarSxxExx(ctx) &&
+            this.episodioSxxExxConfereComAlvo(ctx, temporadaAlvo, episodioAlvo)) {
             return true;
         }
-        if (seasonEpisodeCounts) {
-            if (this.arquivoPertenceAoEpisodioAbsoluto(caminhoCompleto, temporadaAlvo, episodioAlvo, seasonEpisodeCounts)) {
+        if (seasonEpisodeCounts && ctx.rangeTemporada === null) {
+            if (this.episodioAbsolutoConfereComAlvo(ctx, temporadaAlvo, episodioAlvo, seasonEpisodeCounts)) {
                 return true;
             }
         }
         return false;
     }
-    arquivoPertenceAoEpisodioAbsoluto(caminhoCompleto, temporadaAlvo, episodioAlvo, seasonEpisodeCounts) {
-        const nomeArquivo = this.extrairNomeArquivo(caminhoCompleto);
-        const range = extrairRangeEpisodios(nomeArquivo);
-        if (!range) {
+    nomeDoArquivoBateComEpisodio(nomeArquivoBruto, epData) {
+        const nomeArquivo = normalizarTexto(nomeArquivoBruto.replace(/\.[^.]+$/, ''));
+        if (nomeArquivo.length < TAMANHO_MINIMO_NOME)
             return false;
+        const candidatos = [epData.namePt, epData.nameEn];
+        for (let i = 0; i < candidatos.length; i++) {
+            const candidato = candidatos[i];
+            if (!candidato)
+                continue;
+            const nome = normalizarTexto(candidato);
+            if (nome.length < TAMANHO_MINIMO_NOME)
+                continue;
+            const escaped = nome.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const re = new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`);
+            if (re.test(nomeArquivo)) {
+                return true;
+            }
         }
-        if (range.seasonStart !== 0) {
+        return false;
+    }
+    temporadaConfereComAlvo(ctx, temporadaAlvo) {
+        return temporadaAlvoNoRange(ctx.rangeTemporada, temporadaAlvo);
+    }
+    podeUsarSxxExx(ctx) {
+        return !!ctx.range && ctx.range.episodeStart > 0 && ctx.rangeTemporada !== null;
+    }
+    episodioSxxExxConfereComAlvo(ctx, temporadaAlvo, episodioAlvo) {
+        if (!ctx.range || ctx.range.episodeStart === 0)
             return false;
-        }
-        if (!seasonEpisodeCounts[temporadaAlvo]) {
+        if (ctx.rangeTemporada === null)
             return false;
-        }
+        if (!this.temporadaConfereComAlvo(ctx, temporadaAlvo))
+            return false;
+        return episodioAlvo >= ctx.range.episodeStart && episodioAlvo <= ctx.range.episodeEnd;
+    }
+    episodioAbsolutoConfereComAlvo(ctx, temporadaAlvo, episodioAlvo, seasonEpisodeCounts) {
+        const range = ctx.range;
+        if (!range || range.episodeStart === 0)
+            return false;
+        if (ctx.rangeTemporada !== null)
+            return false;
+        if (!seasonEpisodeCounts[temporadaAlvo])
+            return false;
+        if (episodioAlvo > seasonEpisodeCounts[temporadaAlvo])
+            return false;
         let offset = 0;
         const temporadas = Object.keys(seasonEpisodeCounts).map(Number).sort(compararNumeros);
         for (const s of temporadas) {
-            if (s <= 0 || s >= temporadaAlvo) {
+            if (s <= 0 || s >= temporadaAlvo)
                 continue;
-            }
             offset += seasonEpisodeCounts[s];
         }
         const absoluto = offset + episodioAlvo;
-        const bate = range.episodeStart === absoluto && range.episodeEnd === absoluto;
-        if (bate) {
-            console.log(`[EpisodeMatcher] ✅ ABSOLUTO arquivo="${nomeArquivo}" alvo=${temporadaAlvo}x${episodioAlvo} ` +
-                `offset=${offset} esperado=${absoluto} achou=${range.episodeStart}`);
+        return absoluto >= range.episodeStart && absoluto <= range.episodeEnd;
+    }
+    resolverContexto(caminhoCompleto) {
+        const partes = caminhoCompleto.split(/[\\/]/).filter(p => p.length > 0);
+        const nomeArquivo = partes.length > 0 ? partes[partes.length - 1] : caminhoCompleto;
+        const range = extrairRangeEpisodios(nomeArquivo);
+        const rangeTemporada = range && range.seasonStart > 0
+            ? range
+            : this.extrairRangeTemporadaDasPartes(partes);
+        return { nomeArquivo, range, rangeTemporada };
+    }
+    extrairRangeTemporadaDasPartes(partes) {
+        for (let i = partes.length - 2; i >= 0; i--) {
+            const rangePasta = extrairRangeEpisodios(partes[i]);
+            if (rangePasta && rangePasta.seasonStart > 0) {
+                return rangePasta;
+            }
         }
-        return bate;
+        return null;
     }
     extractEpisodeInfo(filename) {
         const range = extrairRangeEpisodios(filename);
@@ -105,14 +141,8 @@ export class EpisodeMatcher {
             };
         }
         const fallbackMatch = filename.match(/\d+/);
-        let fallbackNumber = 0;
-        if (fallbackMatch) {
-            fallbackNumber = parseInt(fallbackMatch[0]);
-        }
-        let fallbackRawMatch = 'unknown';
-        if (fallbackMatch) {
-            fallbackRawMatch = fallbackMatch[0];
-        }
+        const fallbackNumber = fallbackMatch ? parseInt(fallbackMatch[0]) : 0;
+        const fallbackRawMatch = fallbackMatch ? fallbackMatch[0] : 'unknown';
         return {
             season: 1,
             episode: fallbackNumber,
@@ -177,19 +207,9 @@ export class EpisodeMatcher {
     ehArquivoDeVideo(caminho) {
         const lower = caminho.toLowerCase();
         for (const ext of this.extensoesVideo) {
-            if (lower.endsWith(ext)) {
+            if (lower.endsWith(ext))
                 return true;
-            }
         }
         return false;
-    }
-    extrairNomeArquivo(path) {
-        if (path.includes('/')) {
-            return path.split('/').pop() || path;
-        }
-        if (path.includes('\\')) {
-            return path.split('\\').pop() || path;
-        }
-        return path;
     }
 }
