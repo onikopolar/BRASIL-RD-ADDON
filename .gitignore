@@ -20,3 +20,4 @@ release/
 
 # Config de deploy (dados sensíveis)
 ecosystem.config.cjs
+scrapers-state.json

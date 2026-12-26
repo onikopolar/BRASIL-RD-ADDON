@@ -133,7 +133,7 @@ export class TorrentScraperService {
         return this.generateFallbackQueries(query, targetYear);
     }
     generateSeriesQueries(query, season, tmdbData) {
-        const titulos = this.coletarTitulosUnicos(...(tmdbData.allTitles || []), tmdbData.portugueseTitle, tmdbData.portugueseTitleRaw);
+        const titulos = this.coletarTitulosUnicos(tmdbData.originalTitle, tmdbData.portugueseTitle, ...(tmdbData.allTitles || []));
         const selecionados = titulos.length > 0 ? titulos.slice(0, 2) : [query];
         const queries = selecionados.map(t => `${t} ${season}ª temporada`);
         return [...new Set(queries.filter(q => q && q.trim().length > 3))];

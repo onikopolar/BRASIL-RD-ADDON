@@ -2,8 +2,10 @@ import { Logger } from '../utils/logger.js';
 import { SmartTitleMatch } from './interfaces.js';
 import { ImdbScraperService, ImdbTitles } from '../catalogo/ImdbScraperService.js';
 import { LanguageDetector } from './LanguageDetector.js';
-import { normalizarTexto, isCollectionTitle, extrairNumeroParte, getPotentialSequelNumbers, extrairRangeEpisodios, isTechnicalWord, COLLECTION_WORDS_FILMES, TipoConteudo, extrairAno } from './TechnicalWords.js';
+import { normalizarTexto, isCollectionTitle, getPotentialSequelNumbers, extrairRangeEpisodios, isTechnicalWord, COLLECTION_WORDS_FILMES, TipoConteudo, extrairAno } from './TechnicalWords.js';
+import { extrairNumeroParte } from "./extrairNumeroParte.js";
 import { CacheService } from '../debrid/CacheService.js';
+
 
 export interface TokensComAno {
   tokens: string[];
@@ -50,6 +52,7 @@ export class SimilarityCalculator {
     this.tokenCache = new CacheService({ name: 'sim:token' });
     this.fuzzyCache = new CacheService({ name: 'sim:fuzzy' });
   }
+
   // COMPARAÇÃO PRINCIPAL reformulada
   compararPorTamanho(
     titulosReferencia: string[],
@@ -58,10 +61,7 @@ export class SimilarityCalculator {
   ): ResultadoComparacaoPorTamanho {
     const { tokens: palavrasBrutas } = this.tokensAnoCache(tituloRecebido);
 
-    // Em coleção, remove ruído técnico (4k, 1080p, bluray...) e palavras de
-    // coleção (coleção, completa, todos os filmes...) antes de comparar.
-    // Sem isso, "COLEÇÃO COMPLETA – Harry Potter BluRay 720p 1080p Dublado"
-    // dilui o score e não casa com "Harry Potter e a Pedra Filosofal".
+    // Em coleção, remove ruído técnico e palavras de coleção antes de comparar.
     let palavrasRecebidas = palavrasBrutas;
     if (ehColecao) {
       const palavrasColecao = new Set<string>();
@@ -86,13 +86,26 @@ export class SimilarityCalculator {
       };
     }
 
+    const numeroRecebido = extrairNumeroParte(tituloRecebido);
+
     let melhor: ResultadoComparacaoPorTamanho | null = null;
 
     for (const titulo of titulosReferencia) {
       const { tokens: palavrasReferencia } = this.tokensAnoCache(titulo);
       if (palavrasReferencia.length === 0) continue;
 
-      const resultado = this.compararParPorTamanho(palavrasReferencia, palavrasRecebidas);
+      let resultado = this.compararParPorTamanho(palavrasReferencia, palavrasRecebidas);
+
+      // Se ambos os títulos indicam a mesma "parte" (ex.: "parte dois" e "parte 2"),
+      // se a primeira palavra for igual ao indice 0, está correto, se não ele rejeita também.
+      if (
+        numeroRecebido &&
+        extrairNumeroParte(titulo) === numeroRecebido &&
+        resultado.indicesReferenciaCasados.includes(0)
+      ) {
+        resultado.aceita = true;
+        resultado.motivo = `parte ${numeroRecebido} coincide (âncora no índice 0)`;
+      }
 
       const ehMelhor =
         !melhor ||

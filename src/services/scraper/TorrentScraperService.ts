@@ -210,17 +210,20 @@ export class TorrentScraperService {
   }
 
   private generateSeriesQueries(query: string, season: number, tmdbData: any): string[] {
-    // Coleta todos os títulos disponíveis e pega os 2 primeiros únicos.
+    // Mesmo padrão do movie: originalTitle no índice 0, portugueseTitle no 1,
+    // allTitles a partir do índice 2 (dedup mantém a ordem dos argumentos).
     const titulos = this.coletarTitulosUnicos(
-      ...(tmdbData.allTitles || []),
+      tmdbData.originalTitle,
       tmdbData.portugueseTitle,
-      tmdbData.portugueseTitleRaw,
+      ...(tmdbData.allTitles || []),
     );
     const selecionados = titulos.length > 0 ? titulos.slice(0, 2) : [query];
+
     const queries = selecionados.map(t => `${t} ${season}ª temporada`);
     return [...new Set(queries.filter(q => q && q.trim().length > 3))];
   }
 
+  
   private generateMovieQueries(query: string, targetYear: number | undefined, tmdbData: any): string[] {
     const yearToUse = targetYear || tmdbData.year;
     const titulos = this.coletarTitulosUnicos(
