@@ -40,6 +40,18 @@ app.use(cors({
 }));
 
 app.use(express.json());
+
+// Marca requests de manifest feitas pelo app (Nuvio/Stremio mobile) pra
+// serem silenciadas nos middlewares globais. Roda ANTES do ultraDebug pra
+// flag estar setada quando os outros middlewares checarem.
+app.use((req: any, _res: any, next: any) => {
+    const ua = req.headers['user-agent'] || '';
+    if ((req.path || '').includes('/manifest.json') && /okhttp|stremio/i.test(ua)) {
+        req._skipAppLogs = true;
+    }
+    next();
+});
+
 app.use(ultraDebugMiddleware());
 app.use(clientInfoMiddleware());
 app.use(metricsService.httpMetricsMiddleware());
@@ -110,31 +122,34 @@ app.use(etagMiddleware({
     defaultMaxAge: 300,
 }));
 
-// ─── Helpers de resposta para manifest e configure ───
+//  Helpers de resposta para manifest e configure 
 
 function sendManifest(req: any, res: any, loggerName: string, extraLog: Record<string, any> = {}) {
     const ultraLogger = new Logger(loggerName);
     const apiKey = req.params.apiKey;
     const quality = req.params.quality;
+    const ua = req.get('user-agent') || '';
+    const ehClienteApp = /okhttp|stremio/i.test(ua);
 
-    // Mostra só o começo e o fim da chave (por segurança nos logs)
     let apiKeyPreview = 'NONE';
     if (apiKey) {
         apiKeyPreview = apiKey.substring(0, 4) + '...' + apiKey.substring(apiKey.length - 4);
     }
 
-    ultraLogger.info('MANIFEST solicitado', {
-        requestId: req._ultraDebugId,
-        apiKeyPreview: apiKeyPreview,
-        apiKeyLength: apiKey?.length || 0,
-        manifestId: manifest.id,
-        quality: quality,
-        manifestVersion: manifest.version,
-        host: req.get('host'),
-        origin: req.get('origin'),
-        userAgent: req.get('user-agent')?.substring(0, 80),
-        ...extraLog,
-    });
+    if (!ehClienteApp) {
+        ultraLogger.info('MANIFEST solicitado', {
+            requestId: req._ultraDebugId,
+            apiKeyPreview: apiKeyPreview,
+            apiKeyLength: apiKey?.length || 0,
+            manifestId: manifest.id,
+            quality: quality,
+            manifestVersion: manifest.version,
+            host: req.get('host'),
+            origin: req.get('origin'),
+            userAgent: ua.substring(0, 80),
+            ...extraLog,
+        });
+    }
 
     res.setHeader('Cache-Control', 'max-age=86400, public');
     res.setHeader('Access-Control-Allow-Origin', '*');
@@ -164,7 +179,7 @@ function sendConfigure(req: any, res: any, loggerName: string, extraLog: Record<
     res.end(configureTemplate(manifest, apiKey));
 }
 
-// ─── Rotas de manifest e configure (compatíveis com Stremio e Nuvio) ───
+//  Rotas de manifest e configure (compatíveis com Stremio e Nuvio) 
 
 // Manifest padrão (usado pelo Stremio SDK)
 function rotaManifestPadrao(req: any, res: any) {
@@ -206,7 +221,7 @@ function rotaConfigureRealDebrid(req: any, res: any) {
 }
 app.get('/realdebrid=:apiKey/configure', configureDebugMiddleware(), rotaConfigureRealDebrid);
 
-// ─── Rota de stream (Torrentio) ───
+//  Rota de stream (Torrentio) 
 
 // Transforma um stream em uma linha de texto resumida para o log
 function resumirStream(s: any) {
@@ -380,7 +395,7 @@ async function rotaStreamTorbox(req: any, res: any) {
 app.get('/torbox=:apiKey/qualidade=:quality/stream/:type/:id.json', torrentioRateLimiter, rotaStreamTorbox);
 app.get('/torbox=:apiKey/stream/:type/:id.json', torrentioRateLimiter, rotaStreamTorbox);
 
-// ─── Stremio SDK Router (para rotas não cobertas acima) ───
+//  Stremio SDK Router (para rotas não cobertas acima) 
 
 function pularSeJaTratadoPeloTorrentio(req: any, res: any, next: any) {
     if (req._torrentioHandled) {
