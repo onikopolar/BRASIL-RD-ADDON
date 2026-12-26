@@ -7,6 +7,7 @@ import fs from 'fs'
 import { Logger } from '../../utils/logger.js';
 import dns, { promises } from 'dns';
 import { agenteHttps, lookupCustomizado } from './wordpressScraper.js';
+import { transformarQueryParte } from '../../titulos/extrairNumeroParte.js';
 import {
   extrairRangeEpisodios,
   extrairAno,
@@ -90,7 +91,14 @@ export class searchHDR {
 
       let linksDosPosts: string[] = []
 
-      for (let queryPrimaria of searchQueries ?? []) {
+      const queriesParaBuscar: string[] = [];
+      for (const queryBase of (searchQueries?.[1] ? [searchQueries[1]] : [])) {
+        queriesParaBuscar.push(queryBase);                            // sempre tenta a original
+        const queryPorExtenso = transformarQueryParte(queryBase);     // e a versão "parte 2 → parte dois"
+        if (queryPorExtenso !== queryBase) queriesParaBuscar.push(queryPorExtenso); // só adiciona se mudou algo
+      }
+
+      for (let queryPrimaria of searchQueries?.[1] ? [searchQueries[1]] : []) {
 
         // isso aqui é para o cache negativo
         const valorGuardado = querysParadas.get(queryPrimaria)
@@ -113,7 +121,7 @@ export class searchHDR {
 
         let achouAlgoNestaQuery = false
         let pagina = 1
-        const MAX_PAGINAS = 5
+        const MAX_PAGINAS = 2
 
         while (pagina <= MAX_PAGINAS) {
 
@@ -402,8 +410,8 @@ export class searchHDR {
             quality: qualidadeFinal,
             episode: episodioCorreto,
             season: seasonCorreto,
-            infoHash: puxarDnManget.infoHash,       
-            canonicalName: puxarDnManget.dn,            
+            infoHash: puxarDnManget.infoHash,
+            canonicalName: puxarDnManget.dn,
             provider: "HDR Torrents",
             language: acharIdiomaContexto,
             seeders: 0,
