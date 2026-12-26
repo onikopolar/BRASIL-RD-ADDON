@@ -131,7 +131,7 @@ export class SimilarityCalculator {
     const tamanhoReferencia = palavrasReferencia.length;
     const tamanhoRecebido = palavrasRecebidas.length;
 
-    // Casamento posicional: o ponteiro na referência só avança.
+    // Anota uma entrada para cada token recebido; referencia -1 quando não casou.
     const pares: Array<{ recebido: number; referencia: number }> = [];
     let posicaoReferencia = 0;
 
@@ -139,7 +139,6 @@ export class SimilarityCalculator {
       const palavraRecebida = palavrasRecebidas[posicaoRecebido];
       let posicaoEncontrada = -1;
 
-      // 1) Tenta igualdade exata primeiro
       for (let j = posicaoReferencia; j < tamanhoReferencia; j++) {
         if (palavrasReferencia[j] === palavraRecebida) {
           posicaoEncontrada = j;
@@ -147,7 +146,6 @@ export class SimilarityCalculator {
         }
       }
 
-      // 2) Se não achou exato, tenta similaridade aproximada
       if (posicaoEncontrada === -1) {
         for (let j = posicaoReferencia; j < tamanhoReferencia; j++) {
           if (this.fuzzyRatioCache(palavraRecebida, palavrasReferencia[j]) >= 0.75) {
@@ -157,29 +155,27 @@ export class SimilarityCalculator {
         }
       }
 
+      pares.push({ recebido: posicaoRecebido, referencia: posicaoEncontrada });
+
       if (posicaoEncontrada !== -1) {
-        pares.push({ recebido: posicaoRecebido, referencia: posicaoEncontrada });
         posicaoReferencia = posicaoEncontrada + 1;
       }
     }
 
-    const indicesReferenciaCasados = new Set(pares.map(p => p.referencia));
-    const indicesRecebidosCasados = pares.map(p => p.recebido);
-    const pontuacao = pares.length / Math.max(1, tamanhoReferencia);
+    const paresCasados = pares.filter(par => par.referencia >= 0);
+    const indicesReferenciaCasados = new Set(paresCasados.map(par => par.referencia));
+    const indicesRecebidosCasados = paresCasados.map(par => par.recebido);
+    const pontuacao = paresCasados.length / Math.max(1, tamanhoReferencia);
 
     let aceita = false;
     let motivo = '';
 
     if (tamanhoRecebido > tamanhoReferencia) {
-      // Recebido maior: TODOS os tokens da referência precisam casar.
-      // Ex.: "Harry Potter e a Pedra Filosofal 4k 2160p" (8) vs "Harry Potter e a Pedra Filosofal" (6)
       aceita = indicesReferenciaCasados.size === tamanhoReferencia;
       motivo = aceita
         ? `recebido(${tamanhoRecebido}) > referencia(${tamanhoReferencia}): todos os ${tamanhoReferencia} tokens da referência casaram`
         : `recebido(${tamanhoRecebido}) > referencia(${tamanhoReferencia}): apenas ${indicesReferenciaCasados.size}/${tamanhoReferencia} tokens da referência casaram`;
     } else if (tamanhoRecebido < tamanhoReferencia) {
-      // Recebido menor: primeiro e segundo tokens da referência precisam casar.
-      // Ex.: "Harry Potter" (2) vs "Harry Potter e a Pedra e tokens)
       const temPrimeiro = indicesReferenciaCasados.has(0);
       const temSegundo = indicesReferenciaCasados.has(1);
       aceita = temPrimeiro && temSegundo;
@@ -187,19 +183,14 @@ export class SimilarityCalculator {
         ? `recebido(${tamanhoRecebido}) < referencia(${tamanhoReferencia}): primeiro e segundo tokens da referência casaram`
         : `recebido(${tamanhoRecebido}) < referencia(${tamanhoReferencia}): primeiro=${temPrimeiro} segundo=${temSegundo}`;
     } else {
-      // Mesmo tamanho: precisa 100% alinhado.
-      // Ex.: "Harry Potter e a Câmara Secreta" (6) vs "Harry Potter e a Pedra Filosofal" (6)
-      aceita = indicesReferenciaCasados.size === tamanhoReferencia && pares.length === tamanhoReferencia;
+      aceita = indicesReferenciaCasados.size === tamanhoReferencia && paresCasados.length === tamanhoReferencia;
       motivo = aceita
         ? `recebido == referencia(${tamanhoReferencia}): 100% alinhado`
-        : `recebido == referencia(${tamanhoReferencia}): ${pares.length}/${tamanhoReferencia} pares`;
+        : `recebido == referencia(${tamanhoReferencia}): ${paresCasados.length}/${tamanhoReferencia} pares`;
     }
 
-    // Exceção "O Poderoso Chefão":
-    // Primeiro token da referência ausente, mas do segundo em diante todos casaram → aceita.
-    // Cobre títulos que começam com artigo ("O Poderoso Chefão" → query [o, poderoso, chefao],
-    // recebido [poderoso, chefao]).
-    if (!aceita && tamanhoReferencia >= 2 && !indicesReferenciaCasados.has(0)) {
+    // Exceção "O Poderoso Chefão": só vale quando não há buraco no início do recebido.
+    if (!aceita && tamanhoReferencia >= 2 && !indicesReferenciaCasados.has(0) && pares[0].referencia !== -1) {
       let todosRestantesCasados = true;
       for (let j = 1; j < tamanhoReferencia; j++) {
         if (!indicesReferenciaCasados.has(j)) {
@@ -221,27 +212,27 @@ export class SimilarityCalculator {
       indicesRecebidosCasados
     };
   }
-
+  
   // PRÉ-FILTRO (mantido — usado pelo HDR e outros scrapers)
 
   // Checagem barata: alguma frase de busca aparece como substring no título, com boundary de palavra.
   preFiltroContem(frases: string[], tituloCandidato: string): ResultadoPreFiltro {
-    const t = normalizarTexto(tituloCandidato);          // DN: normaliza só, sem limpar
-    if (!t) return { match: false, score: 0 };
+    if (!tituloCandidato) return { match: false, score: 0 };
 
-    for (const frase of frases) {
-      const fn = this.removerNotacaoTemporada(normalizarTexto(frase));  // query: normaliza + limpa
-      if (!fn) continue;
+    const frasesLimpas = frases
+      .map(frase => this.removerNotacaoTemporada(normalizarTexto(frase)))
+      .filter(frase => frase.length > 0);
 
-      const escaped = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      const re = new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`);
-      if (re.test(t)) {
-        this.logger.debug(`preFiltroContem  | frase="${frase}" | candidato="${tituloCandidato.substring(0, 60)}"`);
-        return { match: true, score: 1, fraseVencedora: frase };
-      }
+    if (frasesLimpas.length === 0) return { match: false, score: 0 };
+
+    const resultado = this.compararPorTamanho(frasesLimpas, tituloCandidato);
+
+    if (resultado.aceita) {
+      // this.logger.debug(`preFiltroContem  | candidato="${tituloCandidato.substring(0, 60)}" | motivo="${resultado.motivo}"`);
+      return { match: true, score: 1 };
     }
 
-    this.logger.debug(`preFiltroContem | frases=[${frases.slice(0, 3).join(' | ')}] | candidato="${tituloCandidato.substring(0, 60)}"`);
+    // this.logger.debug(`preFiltroContem | frases=[${frasesLimpas.slice(0, 3).join(' | ')}] | candidato="${tituloCandidato.substring(0, 60)}"`);
     return { match: false, score: 0 };
   }
 

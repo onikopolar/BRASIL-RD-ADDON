@@ -7,6 +7,7 @@ import axios from 'axios';
 import { extrairAno, extrairIdioma, extrairRangeEpisodios, extrairTamanhoMagnets, isCollectionTitle } from '../../titulos/TechnicalWords.js';
 import { QualityDetector } from '../../lib/qualityDetector.js';
 import { Logger } from '../../utils/logger.js';
+import { transformarQueryParte } from '../../titulos/extrairNumeroParte.js';
 const logger = new Logger('BLUDV');
 dns.setServers(['8.8.8.8', '1.1.1.1']);
 class DnsAgent extends https.Agent {
@@ -207,7 +208,14 @@ export class BludvScraper {
         limparQuerysExpiradas();
         try {
             let linksDosPosts = [];
-            for (let queryPrimaria of searchQueries?.[1] ? [searchQueries[1]] : []) {
+            const queriesParaBuscar = [];
+            for (const queryBase of (searchQueries?.[1] ? [searchQueries[1]] : [])) {
+                queriesParaBuscar.push(queryBase);
+                const queryPorExtenso = transformarQueryParte(queryBase);
+                if (queryPorExtenso !== queryBase)
+                    queriesParaBuscar.push(queryPorExtenso);
+            }
+            for (let queryPrimaria of queriesParaBuscar) {
                 const valorGuardado = querysParadas.get(queryPrimaria);
                 if (valorGuardado !== undefined && valorGuardado > Date.now()) {
                     logger.info(`[BLUDV] QUERY CACHEADA — PULA`, { query: queryPrimaria });
@@ -216,9 +224,10 @@ export class BludvScraper {
                 else if (valorGuardado !== undefined) {
                     querysParadas.delete(queryPrimaria);
                 }
-                let urlBaseBludv = "https://bludv3.com/?s=";
+                let urlBaseBludv = "https://bludv4.com/?s=";
                 const queryOriginal = queryPrimaria;
                 logger.debug("Que tem nas querys? ", queryOriginal);
+                const queryParaBuscar = transformarQueryParte(queryOriginal);
                 let deixarTudoMinusculo = queryOriginal.toLowerCase();
                 let arrayDasQuerys = deixarTudoMinusculo.split(" ");
                 let urlCompleta = urlBaseBludv + encodeURIComponent(queryOriginal);
@@ -267,7 +276,7 @@ export class BludvScraper {
                         }
                         else {
                             let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
-                            logger.debug("Texto do ano no article: ", anoDoPost);
+                            logger.debug('anoDoPost:', JSON.stringify(anoDoPost));
                             let anos = extrairAno(anoDoPost);
                             logger.debug("Anos extraídos do article: ", anos);
                             if (anos !== undefined) {
@@ -347,6 +356,8 @@ export class BludvScraper {
                 }
                 else {
                     let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
+                    anoDoPost = anoDoPost.replace(/((?:19|20)\d{2})(?=[A-Za-zÀ-ÿ])/g, '$1 ');
+                    logger.debug('anoDoPost:', JSON.stringify(anoDoPost));
                     let anos = extrairAno(anoDoPost);
                     if (anos !== undefined) {
                         let anoMinimo = Math.min(...anos);
@@ -410,7 +421,7 @@ export class BludvScraper {
                         break;
                     }
                     posicaoDaVoltaAnterior = posicao;
-                    let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv3.', posicao);
+                    let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv4.', posicao);
                     let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
                     if (inicioProtetor === -1 && inicio === -1)
                         break;

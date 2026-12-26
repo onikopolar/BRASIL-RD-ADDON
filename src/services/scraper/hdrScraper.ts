@@ -93,12 +93,12 @@ export class searchHDR {
 
       const queriesParaBuscar: string[] = [];
       for (const queryBase of (searchQueries?.[1] ? [searchQueries[1]] : [])) {
-        queriesParaBuscar.push(queryBase);                            // sempre tenta a original
-        const queryPorExtenso = transformarQueryParte(queryBase);     // e a versão "parte 2 → parte dois"
-        if (queryPorExtenso !== queryBase) queriesParaBuscar.push(queryPorExtenso); // só adiciona se mudou algo
+        queriesParaBuscar.push(queryBase);
+        const queryPorExtenso = transformarQueryParte(queryBase);
+        if (queryPorExtenso !== queryBase) queriesParaBuscar.push(queryPorExtenso);
       }
-
-      for (let queryPrimaria of searchQueries?.[1] ? [searchQueries[1]] : []) {
+      
+      for (let queryPrimaria of queriesParaBuscar) {
 
         // isso aqui é para o cache negativo
         const valorGuardado = querysParadas.get(queryPrimaria)
@@ -180,11 +180,7 @@ export class searchHDR {
               return
             }
 
-            if (targetYear === anoOficial && (searchQueries ?? []).some(function (queryDoArray) {
-              const queryNormalizada = normalizarTexto(queryDoArray)
-              return normalizarTitulo.includes(queryNormalizada)
-
-            })) {
+            if (targetYear === anoOficial && resultadoSimilarity.match) {
               if (link) {
                 achouAlgoNestaQuery = true
                 if (!linksDosPosts.includes(link)) {
@@ -429,7 +425,7 @@ export class searchHDR {
           posicao = fim
         }
 
-        logger.debug("magnetsirados do  HDR: ", magnetsEContexto)
+        // logger.debug("magnetsirados do  HDR: ", magnetsEContexto)
 
       }
 

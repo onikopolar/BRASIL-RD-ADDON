@@ -50,9 +50,8 @@ export const INTERNATIONAL_TRACKERS = [
 ];
 export const BRAZILIAN_RELEASE_GROUPS = [
     'bludv', 'blu-dv', 'mkvplus', 'mkv+', 'comando', 'comando1', 'cmdtv', 'cmdb',
-    'dhg', 'divulgahd', 'legiahd', 'baixar', 'download', 'brasil',
-    'seriesbr', 'filmesbr', 'bluraybr', 'hdbr',
-    'webdlbr', 'torrentbr', 'starck', 'starckfilmes',
+    'dhg', 'divulgahd', 'legiahd', 'baixar',
+    'download', 'brasil', 'seriesbr', 'filmesbr', 'bluraybr', 'hdbr', 'webdlbr', 'torrentbr', 'starck', 'starckfilmes',
     'lapumia', 'comoeubaixo', 'bludv', 'BLUDV', 'WWW.BLUDV.COM',
     'luanharper', 'SiGLA', 'SF', 'WEB-DL', 'web-dl', 'AZTORRENTS',
     'trilogia', 'colecao', 'coleção', 'quadrilogy', 'quadrilogia', 'coletanea',
@@ -284,14 +283,16 @@ export function extrairAno(texto, opcoes = {}) {
     const tokens = normalizarTexto(semResolucao).split(' ').filter(Boolean);
     if (tokens.length === 0)
         return undefined;
-    const ehAno = (t) => /^(19|20)\d{2}$/.test(t);
     if (opcoes.somenteFinal) {
-        if (tokens.length > 1 && ehAno(tokens[tokens.length - 1])) {
+        if (tokens.length > 1 && /^(19|20)\d{2}$/.test(tokens[tokens.length - 1])) {
             return [Number(tokens[tokens.length - 1])];
         }
         return undefined;
     }
-    const anos = tokens.filter(ehAno).map(Number);
+    const anos = tokens
+        .map(t => t.match(/^(19|20)\d{2}(?!\d)/))
+        .filter((m) => m !== null)
+        .map(m => Number(m[0]));
     return anos.length > 0 ? anos : undefined;
 }
 export function extrairTamanhoMagnets(contextoSize) {
@@ -311,26 +312,6 @@ export function extrairIdioma(idioma) {
         return formato.regex.test(textoNormalizado);
     });
     return acharFormato ? acharFormato.nome : 'desconhecido';
-}
-export function extrairNumeroParte(titulo) {
-    if (!titulo)
-        return null;
-    const t = normalizarTexto(titulo);
-    const ROMANOS = {
-        i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6, vii: 7, viii: 8, ix: 9, x: 10,
-        xi: 11, xii: 12, xiii: 13, xiv: 14, xv: 15, xvi: 16,
-    };
-    const marcadores = '(?:part|parte|chapter|capitulo|cap|vol|volume|book|livro)';
-    const numerico = t.match(new RegExp(`\\b${marcadores}\\s*\\.?\\s*(\\d{1,2})\\b`, 'i'));
-    if (numerico) {
-        const n = parseInt(numerico[1], 10);
-        return n > 0 ? n : null;
-    }
-    const romano = t.match(new RegExp(`\\b${marcadores}\\s*\\.?\\s*([ivx]{1,6})\\b`, 'i'));
-    if (romano) {
-        return ROMANOS[romano[1].toLowerCase()] ?? null;
-    }
-    return null;
 }
 function _isAudioChannelInOriginal(originalTitle, num) {
     const audioSpecRe = /[.\-(\s](\d+)\s*\.\s*(\d+)\s*(?:ch)?/gi;
@@ -577,4 +558,3 @@ export function limparPorRaridade(titulo, ruido) {
     const uteis = tokens.filter(t => !ruido.has(t) && !isTechnicalWord(t));
     return uteis.join(' ');
 }
-console.log('[INFO] TechnicalWords carregado — v1.8.0');

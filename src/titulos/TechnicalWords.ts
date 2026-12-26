@@ -320,24 +320,21 @@ export function extrairAno(
 ): number[] | undefined {
   if (!texto) return undefined;
 
-  // Remove padrões WxH (1920x1080, 1920 x 1080) ANTES de tokenizar —
-  // senão o "1920" viraria "ano 1920". Vale para os dois modos.
   const semResolucao = texto.replace(/\b\d{3,4}\s*x\s*\d{3,4}\b/gi, ' ');
-
   const tokens = normalizarTexto(semResolucao).split(' ').filter(Boolean);
   if (tokens.length === 0) return undefined;
 
-  const ehAno = (t: string) => /^(19|20)\d{2}$/.test(t);
-
   if (opcoes.somenteFinal) {
-    // length > 1: título que é só o ano ("2012") não conta.
-    if (tokens.length > 1 && ehAno(tokens[tokens.length - 1])) {
+    if (tokens.length > 1 && /^(19|20)\d{2}$/.test(tokens[tokens.length - 1])) {
       return [Number(tokens[tokens.length - 1])];
     }
     return undefined;
   }
 
-  const anos = tokens.filter(ehAno).map(Number);
+  const anos = tokens
+    .map(t => t.match(/^(19|20)\d{2}(?!\d)/))
+    .filter((m): m is RegExpMatchArray => m !== null)
+    .map(m => Number(m[0]));
   return anos.length > 0 ? anos : undefined;
 }
 

@@ -281,7 +281,7 @@ export class BludvScraper {
         if (queryPorExtenso !== queryBase) queriesParaBuscar.push(queryPorExtenso); // só adiciona se mudou algo
       }
 
-      for (let queryPrimaria of searchQueries?.[1] ? [searchQueries[1]] : []) {
+      for (let queryPrimaria of queriesParaBuscar) {
 
         const valorGuardado = querysParadas.get(queryPrimaria)
         if (valorGuardado !== undefined && valorGuardado > Date.now()) {
@@ -293,7 +293,7 @@ export class BludvScraper {
 
 
         // AQUI O BICHO VAI PEGAR
-        let urlBaseBludv = "https://bludv3.com/?s="  // url de pesquisa do bludv
+        let urlBaseBludv = "https://bludv4.com/?s="  // url de pesquisa do bludv
         const queryOriginal = queryPrimaria
         logger.debug("Que tem nas querys? ", queryOriginal)
         // Esse aqui é caso a query tenha "parte 2" ai converte pra "parte dois" e vice versa.
@@ -368,7 +368,7 @@ export class BludvScraper {
               acharInicioAno = undefined
             } else {
               let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
-              logger.debug("Texto do ano no article: ", anoDoPost)
+              logger.debug('anoDoPost:', JSON.stringify(anoDoPost)) 
               let anos = extrairAno(anoDoPost)
               logger.debug("Anos extraídos do article: ", anos)
               if (anos !== undefined) {
@@ -472,6 +472,8 @@ export class BludvScraper {
           acharInicioAno = undefined
         } else {
           let anoDoPost = textoPagina.substring(acharInicioAno, acharInicioAno + 150);
+          anoDoPost = anoDoPost.replace(/((?:19|20)\d{2})(?=[A-Za-zÀ-ÿ])/g, '$1 ')
+          logger.debug('anoDoPost:', JSON.stringify(anoDoPost))
           let anos = extrairAno(anoDoPost)
           if (anos !== undefined) {
             let anoMinimo = Math.min(...anos);
@@ -556,7 +558,7 @@ export class BludvScraper {
           posicaoDaVoltaAnterior = posicao
 
           // "posicao" vai vir com a informação atualizada dizendo a ultima posição salva do magnet, fazendo o loop continuar pegando o proximo magnet
-          let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv3.', posicao);
+          let inicioProtetor = baixarHTML.data.indexOf('magnet" href="https://bludv4.', posicao);
           let inicio = baixarHTML.data.indexOf('magnet:?xt=', posicao);
 
           // Guardar pro contexto de episodio.

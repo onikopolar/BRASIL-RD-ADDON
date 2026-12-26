@@ -5,6 +5,7 @@ import tls from 'tls';
 import parseTorrent from 'parse-torrent';
 import { Logger } from '../../utils/logger.js';
 import dns from 'dns';
+import { transformarQueryParte } from '../../titulos/extrairNumeroParte.js';
 import { extrairRangeEpisodios, normalizarTexto, isCollectionTitle, extrairIdioma, extrairTamanhoMagnets } from '../../titulos/TechnicalWords.js';
 import { SimilarityCalculator } from '../../titulos/SimilarityCalculator.js';
 import { QualityDetector } from '../../lib/qualityDetector.js';
@@ -47,7 +48,14 @@ export class searchHDR {
         let magnetsEContexto = [];
         try {
             let linksDosPosts = [];
-            for (let queryPrimaria of searchQueries?.[1] ? [searchQueries[1]] : []) {
+            const queriesParaBuscar = [];
+            for (const queryBase of (searchQueries?.[1] ? [searchQueries[1]] : [])) {
+                queriesParaBuscar.push(queryBase);
+                const queryPorExtenso = transformarQueryParte(queryBase);
+                if (queryPorExtenso !== queryBase)
+                    queriesParaBuscar.push(queryPorExtenso);
+            }
+            for (let queryPrimaria of queriesParaBuscar) {
                 const valorGuardado = querysParadas.get(queryPrimaria);
                 if (valorGuardado !== undefined && valorGuardado > Date.now()) {
                     logger.info(`[HDR] QUERY CACHEADA — PULA`, { query: queryPrimaria });
@@ -106,10 +114,7 @@ export class searchHDR {
                             logger.debug("achou coleção!!");
                             return;
                         }
-                        if (targetYear === anoOficial && (searchQueries ?? []).some(function (queryDoArray) {
-                            const queryNormalizada = normalizarTexto(queryDoArray);
-                            return normalizarTitulo.includes(queryNormalizada);
-                        })) {
+                        if (targetYear === anoOficial && resultadoSimilarity.match) {
                             if (link) {
                                 achouAlgoNestaQuery = true;
                                 if (!linksDosPosts.includes(link)) {
@@ -282,7 +287,6 @@ export class searchHDR {
                     });
                     posicao = fim;
                 }
-                logger.debug("magnetsirados do  HDR: ", magnetsEContexto);
             }
             return magnetsEContexto;
         }

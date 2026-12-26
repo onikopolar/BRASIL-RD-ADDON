@@ -1,5 +1,6 @@
 import { Logger } from '../utils/logger.js';
 import { normalizarTexto, isTechnicalWord, COLLECTION_WORDS_FILMES } from './TechnicalWords.js';
+import { extrairNumeroParte } from "./extrairNumeroParte.js";
 import { CacheService } from '../debrid/CacheService.js';
 export class SimilarityCalculator {
     static getInstance() {
@@ -39,12 +40,19 @@ export class SimilarityCalculator {
                 indicesRecebidosCasados: []
             };
         }
+        const numeroRecebido = extrairNumeroParte(tituloRecebido);
         let melhor = null;
         for (const titulo of titulosReferencia) {
             const { tokens: palavrasReferencia } = this.tokensAnoCache(titulo);
             if (palavrasReferencia.length === 0)
                 continue;
-            const resultado = this.compararParPorTamanho(palavrasReferencia, palavrasRecebidas);
+            let resultado = this.compararParPorTamanho(palavrasReferencia, palavrasRecebidas);
+            if (numeroRecebido &&
+                extrairNumeroParte(titulo) === numeroRecebido &&
+                resultado.indicesReferenciaCasados.includes(0)) {
+                resultado.aceita = true;
+                resultado.motivo = `parte ${numeroRecebido} coincide (âncora no índice 0)`;
+            }
             const ehMelhor = !melhor ||
                 (resultado.aceita && !melhor.aceita) ||
                 (resultado.aceita === melhor.aceita && resultado.pontuacao > melhor.pontuacao);
@@ -81,14 +89,15 @@ export class SimilarityCalculator {
                     }
                 }
             }
+            pares.push({ recebido: posicaoRecebido, referencia: posicaoEncontrada });
             if (posicaoEncontrada !== -1) {
-                pares.push({ recebido: posicaoRecebido, referencia: posicaoEncontrada });
                 posicaoReferencia = posicaoEncontrada + 1;
             }
         }
-        const indicesReferenciaCasados = new Set(pares.map(p => p.referencia));
-        const indicesRecebidosCasados = pares.map(p => p.recebido);
-        const pontuacao = pares.length / Math.max(1, tamanhoReferencia);
+        const paresCasados = pares.filter(par => par.referencia >= 0);
+        const indicesReferenciaCasados = new Set(paresCasados.map(par => par.referencia));
+        const indicesRecebidosCasados = paresCasados.map(par => par.recebido);
+        const pontuacao = paresCasados.length / Math.max(1, tamanhoReferencia);
         let aceita = false;
         let motivo = '';
         if (tamanhoRecebido > tamanhoReferencia) {
@@ -106,12 +115,12 @@ export class SimilarityCalculator {
                 : `recebido(${tamanhoRecebido}) < referencia(${tamanhoReferencia}): primeiro=${temPrimeiro} segundo=${temSegundo}`;
         }
         else {
-            aceita = indicesReferenciaCasados.size === tamanhoReferencia && pares.length === tamanhoReferencia;
+            aceita = indicesReferenciaCasados.size === tamanhoReferencia && paresCasados.length === tamanhoReferencia;
             motivo = aceita
                 ? `recebido == referencia(${tamanhoReferencia}): 100% alinhado`
-                : `recebido == referencia(${tamanhoReferencia}): ${pares.length}/${tamanhoReferencia} pares`;
+                : `recebido == referencia(${tamanhoReferencia}): ${paresCasados.length}/${tamanhoReferencia} pares`;
         }
-        if (!aceita && tamanhoReferencia >= 2 && !indicesReferenciaCasados.has(0)) {
+        if (!aceita && tamanhoReferencia >= 2 && !indicesReferenciaCasados.has(0) && pares[0].referencia !== -1) {
             let todosRestantesCasados = true;
             for (let j = 1; j < tamanhoReferencia; j++) {
                 if (!indicesReferenciaCasados.has(j)) {
@@ -133,21 +142,17 @@ export class SimilarityCalculator {
         };
     }
     preFiltroContem(frases, tituloCandidato) {
-        const t = normalizarTexto(tituloCandidato);
-        if (!t)
+        if (!tituloCandidato)
             return { match: false, score: 0 };
-        for (const frase of frases) {
-            const fn = this.removerNotacaoTemporada(normalizarTexto(frase));
-            if (!fn)
-                continue;
-            const escaped = fn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const re = new RegExp(`(?:^|\\s)${escaped}(?:\\s|$)`);
-            if (re.test(t)) {
-                this.logger.debug(`preFiltroContem  | frase="${frase}" | candidato="${tituloCandidato.substring(0, 60)}"`);
-                return { match: true, score: 1, fraseVencedora: frase };
-            }
+        const frasesLimpas = frases
+            .map(frase => this.removerNotacaoTemporada(normalizarTexto(frase)))
+            .filter(frase => frase.length > 0);
+        if (frasesLimpas.length === 0)
+            return { match: false, score: 0 };
+        const resultado = this.compararPorTamanho(frasesLimpas, tituloCandidato);
+        if (resultado.aceita) {
+            return { match: true, score: 1 };
         }
-        this.logger.debug(`preFiltroContem | frases=[${frases.slice(0, 3).join(' | ')}] | candidato="${tituloCandidato.substring(0, 60)}"`);
         return { match: false, score: 0 };
     }
     removerNotacaoTemporada(texto) {
