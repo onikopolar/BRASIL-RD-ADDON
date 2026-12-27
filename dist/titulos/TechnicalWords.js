@@ -24,7 +24,7 @@ export const TECHNICAL_ACRONYMS = [
     'dublado', 'dublada', 'dual', 'audio', 'legendado', 'legendada', 'legenda', 'nacional',
     'portugues', 'português', 'pt-br', 'ptbr', 'brazilian',
     'www', 'com', 'org', 'net', 'tv', 'br', 'bludv', 'comando', 'comandotorrents',
-    'torrents', 'filmes', 'hd', 'full', 'sf', 'dl', 'rip', 'xvid', 'divx',
+    'torrent', 'torrents', 'filmes', 'hd', 'full', 'sf', 'dl', 'rip', 'xvid', 'divx',
     'mp3', 'aac', 'ac3', 'dts', 'eac3', 'ddp', 'dd', 'dolby',
     'h264', 'h265', 'x264', 'x265', 'avc', 'hevc', 'vp9', 'av1',
     '480', '720', '1080', '2160',

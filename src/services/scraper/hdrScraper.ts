@@ -425,7 +425,7 @@ export class searchHDR {
           posicao = fim
         }
 
-        // logger.debug("magnetsirados do  HDR: ", magnetsEContexto)
+        logger.debug("magnetsirados do  HDR: ", magnetsEContexto)
 
       }
 
@@ -447,20 +447,11 @@ export class searchHDR {
 // (async () => {
 // logger.debug('--- 1ª chamada ---');
 // await testarArquivo.search(
-//   'Serie Que Nao Existe XYZ 99999',
+//   'A Odisseia ',
 //   'movie',
 //   undefined,
-//   2015,
-//   ['The D Train', 'Turma 94 - O Grande Encontro '],
-//   'tt2690138', undefined, undefined
+//   2026,
+//   ['A Odisseia ', 'A Odisseia '],
+//   'tt33764258', undefined, undefined
 // );
-
-//   logger.debug('--- 2ª chamada (deve pular por cache negativo) ---');
-//   await testarArquivo.search(
-//     'The Walking Dead',
-//     'series', 7,
-//     2016,
-//     ['The Walking Dead 7ª Temporada', 'The Walking Dead 7ª Temporada '],
-//     'tt1520211', undefined, undefined
-//   );
 // })();

@@ -430,7 +430,7 @@ export class WordPressScraper {
     const isCollection = isCollectionTitle(post.title, mediaType);
 
     if (!resultado.match && !isCollection) {
-      // logger.debug(`post rejeitado`, { score: resultado.score.toFixed(2), titulo: truncar(post.title, 60) });
+      logger.debug(`post rejeitado`, { score: resultado.score.toFixed(2), titulo: truncar(post.title, 60) });
       return false;
     }
 
@@ -1360,3 +1360,17 @@ export class WordPressScraper {
     return range?.episodeStart || undefined;
   }
 }
+
+// const testarArquivo = new WordPressScraper();
+
+// (async () => {
+//   logger.debug('--- 1ª chamada ---');
+//   await testarArquivo.search(
+//     'A Era do Gelo 2',
+//     'movie',
+//     undefined,
+//     ['A Era do Gelo 2'],
+//     'tt0438097',
+//     undefined
+//   );
+// })();

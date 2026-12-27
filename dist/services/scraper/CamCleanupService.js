@@ -76,7 +76,7 @@ export class CamCleanupService {
             const removed = await Torrent.destroy({
                 where: {
                     [Op.and]: [
-                        sequelize.literal(`title ~* '${CAM_REGEX_SQL}'`),
+                        sequelize.literal(`(title ~* '${CAM_REGEX_SQL}' OR magnet ~* '${CAM_REGEX_SQL}')`),
                         { uploadDate: { [Op.lt]: cutoff } },
                     ],
                 },
